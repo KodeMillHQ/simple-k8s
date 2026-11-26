@@ -11,7 +11,7 @@ It layers **dashboard roles** on top of **Kubernetes RBAC** (impersonation + saf
 
 ## Documentation
 
-Full documentation lives in [`docs/`](docs/Home.md) and is mirrored to the repository **wiki**:
+Full documentation lives in [`docs/`](docs/Home.md) (it can also be published to a GitHub wiki with `scripts/publish-wiki.sh`):
 
 [Getting Started](docs/Getting-Started.md) · [Configuration](docs/Configuration.md) · [Architecture](docs/Architecture.md) · [Cluster Access](docs/Cluster-Access.md) · [Users, Roles and SSO](docs/Users-Roles-and-SSO.md) · [Safety and Guardrails](docs/Safety-and-Guardrails.md) · [Applying YAML](docs/Applying-YAML.md) · [GitOps](docs/GitOps.md) · [Operations](docs/Operations.md) · [Troubleshooting](docs/Troubleshooting.md) · [Security](docs/Security.md) · [API Reference](docs/API-Reference.md) · [Development](docs/Development.md) · [Releasing](docs/Releasing.md)
 
@@ -277,7 +277,7 @@ backend/    Go API (cmd/server, internal/…), SQL migrations, Dockerfile
 frontend/   React + Vite UI, nginx config, Dockerfile
 db/         PostgreSQL Dockerfile
 deploy/     rbac.yaml, make-kubeconfig.sh
-docs/       documentation (mirrored to the wiki by scripts/publish-wiki.sh)
+docs/       documentation (publishable to a GitHub wiki with scripts/publish-wiki.sh)
 scripts/    publish-wiki.sh
 .github/    release pipeline (runs only when a version tag is pushed)
 docker-compose.yml       the deployable stack

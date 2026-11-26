@@ -49,7 +49,7 @@ frontend/src/
   lib/                   helpers and static data (e.g. kodemillApps.ts)
 db/                      PostgreSQL Dockerfile
 deploy/                  rbac.yaml, make-kubeconfig.sh
-docs/                    this documentation (mirrored to the wiki)
+docs/                    this documentation
 .github/workflows/       release pipeline
 ```
 
@@ -65,4 +65,4 @@ docs/                    this documentation (mirrored to the wiki)
 
 ## Documentation
 
-The `docs/` folder is the source of truth for the wiki. Edit pages there; they are published to the repository wiki with `scripts/publish-wiki.sh`. Page names use dashes (`Cluster-Access.md` → *Cluster Access*), and `_Sidebar.md` is the wiki navigation.
+The `docs/` folder is the documentation; edit pages there. If a GitHub wiki is available for the repository (wikis on private repositories need a paid plan), `scripts/publish-wiki.sh` publishes them to it. Page names use dashes (`Cluster-Access.md` → *Cluster Access*), and `_Sidebar.md` is the wiki navigation.
