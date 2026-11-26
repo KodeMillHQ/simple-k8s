@@ -1,0 +1,81 @@
+# Permissions the Simple K8S API identity needs in the HOME cluster
+# (the cluster that stores users, roles, repositories and applications as
+# k8seditor.io custom resources). Adjust the subject to your service account
+# or kubeconfig user.
+#
+# If you pre-install the CRDs yourself, set INSTALL_CRDS=false and drop the
+# CustomResourceDefinition rule.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: k8s-editor
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-editor-home
+rules:
+  # control-plane state
+  - apiGroups: ["k8seditor.io"]
+    resources: ["*"]
+    verbs: ["*"]
+  # CRD bootstrap (INSTALL_CRDS=true)
+  - apiGroups: ["apiextensions.k8s.io"]
+    resources: ["customresourcedefinitions"]
+    verbs: ["get", "list", "create", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "create"]
+---
+# Secrets (password hashes, repo credentials) and settings live in this namespace only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: k8s-editor-home
+  namespace: k8s-editor
+rules:
+  - apiGroups: [""]
+    resources: ["secrets", "configmaps"]
+    verbs: ["get", "list", "create", "update", "patch", "delete"]
+---
+# Target clusters: the API acts as the dashboard user / the application's sync
+# identity via impersonation, so it needs nothing beyond this on them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: k8s-editor-impersonator
+rules:
+  - apiGroups: [""]
+    resources: ["users", "groups", "serviceaccounts"]
+    verbs: ["impersonate"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-editor-home
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: k8s-editor-home}
+subjects:
+  - {kind: ServiceAccount, name: k8s-editor, namespace: k8s-editor}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: k8s-editor-home
+  namespace: k8s-editor
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: k8s-editor-home}
+subjects:
+  - {kind: ServiceAccount, name: k8s-editor, namespace: k8s-editor}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: k8s-editor-impersonator
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: k8s-editor-impersonator}
+subjects:
+  - {kind: ServiceAccount, name: k8s-editor, namespace: k8s-editor}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: k8s-editor
+  namespace: k8s-editor

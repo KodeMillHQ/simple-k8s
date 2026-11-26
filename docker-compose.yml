@@ -1,0 +1,89 @@
+# Simple K8S — deployable stack: web (nginx + UI) → api (Go) → db (Postgres, audit log only).
+#
+#   cp .env.example .env      # then set the passwords / secrets inside
+#   docker compose up -d --build
+#
+# Only the web container is published. The API and database stay on the internal network.
+# Put a TLS-terminating reverse proxy in front of `web` before exposing it to the internet (see README).
+
+name: simple-k8s
+
+services:
+  db:
+    build: ./db
+    image: ${REGISTRY:-ghcr.io/kodemillhq}/simple-k8s-db:${TAG:-latest}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: k8seditor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: k8seditor
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    networks: [internal]
+
+  api:
+    build:
+      context: ./backend
+      args:
+        VERSION: ${TAG:-dev}
+    image: ${REGISTRY:-ghcr.io/kodemillhq}/simple-k8s-api:${TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      K8S_EDITOR_ENV: production # refuses to start with a weak JWT_SECRET
+      DATABASE_URL: postgres://k8seditor:${POSTGRES_PASSWORD}@db:5432/k8seditor?sslmode=disable
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (openssl rand -hex 32)}
+      # Where the browser reaches the site: used for SSO redirects and CORS.
+      CORS_ORIGIN: ${PUBLIC_URL:-http://localhost:8080}
+      # The home cluster stores users, roles, repos and apps as k8seditor.io resources.
+      KUBECONFIG: /kube/config
+      HOME_CONTEXT: ${HOME_CONTEXT:-}
+      EDITOR_NAMESPACE: ${EDITOR_NAMESPACE:-k8s-editor}
+      INSTALL_CRDS: ${INSTALL_CRDS:-true}
+      # Optional single sign-on
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URL: ${OIDC_REDIRECT_URL:-}
+      OIDC_DEFAULT_ROLE: ${OIDC_DEFAULT_ROLE:-viewer}
+      OIDC_GROUPS_CLAIM: ${OIDC_GROUPS_CLAIM:-groups}
+    volumes:
+      - ${KUBECONFIG_FILE:?set KUBECONFIG_FILE in .env (see deploy/make-kubeconfig.sh)}:/kube/config:ro
+      - gitcache:/data
+    # the API never needs to write outside its data volume and /tmp
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+    # reaching a Kubernetes API that listens on the Docker host itself
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
+  web:
+    build: ./frontend
+    image: ${REGISTRY:-ghcr.io/kodemillhq}/simple-k8s-web:${TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      API_UPSTREAM: api:8080
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    read_only: true
+    # nginx renders its config from the template at start, so conf.d must be writable by uid 101
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [internal]
+
+networks:
+  internal:
+
+volumes:
+  dbdata:
+  gitcache:

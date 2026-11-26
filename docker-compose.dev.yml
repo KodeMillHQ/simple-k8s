@@ -1,0 +1,25 @@
+# Local development only: Postgres on the host network (works around Cloudflare WARP
+# resetting bridge-published ports). Used by `make db`; run the API and UI natively.
+# The deployable stack is docker-compose.yml.
+services:
+  postgres:
+    image: postgres:16-alpine
+    # Host networking so 127.0.0.1:5432 is real Postgres. Docker's published
+    # port goes through the bridge, and Cloudflare WARP's policy route sends
+    # that traffic into the tunnel (connection reset).
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    environment:
+      POSTGRES_USER: k8seditor
+      POSTGRES_PASSWORD: k8seditor
+      POSTGRES_DB: k8seditor
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U k8seditor"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:

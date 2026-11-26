@@ -1,0 +1,161 @@
+import { useEffect, useState } from 'react'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../auth'
+import { useShell } from '../context/ShellContext'
+import TopBar from './TopBar'
+
+type NavItem = { to: string; label: string; perm: string; icon: string; match?: (path: string) => boolean }
+
+const operations: NavItem[] = [
+  { to: '/', label: 'Overview', perm: 'clusters:read', icon: '◉' },
+  { to: '/workloads', label: 'Workloads', perm: 'workloads:read', icon: '▣', match: (p) => p.startsWith('/workloads') },
+  { to: '/pods', label: 'Pods', perm: 'workloads:read', icon: '⬡', match: (p) => p.startsWith('/pods') },
+  { to: '/nodes', label: 'Nodes', perm: 'nodes:read', icon: '▤' },
+  { to: '/yaml', label: 'Apply', perm: 'workloads:write', icon: '⌘' },
+]
+
+const gitops: NavItem[] = [
+  { to: '/apps', label: 'Applications', perm: 'apps:read', icon: '⟳', match: (p) => p.startsWith('/apps') },
+  { to: '/repos', label: 'Repositories', perm: 'repos:read', icon: '⎇' },
+]
+
+const kodemill: NavItem[] = [
+  { to: '/kodemill', label: 'KodeMill apps', perm: '', icon: '✦' },
+  { to: '/about', label: 'About', perm: '', icon: 'ⓘ' },
+]
+
+const platform: NavItem[] = [
+  { to: '/settings', label: 'Settings', perm: 'clusters:read', icon: '⚙', match: (p) => p === '/settings' || p.startsWith('/settings/') },
+  { to: '/audit', label: 'Audit', perm: 'audit:read', icon: '◎' },
+]
+
+const admin: NavItem[] = [
+  { to: '/admin/users', label: 'Access', perm: 'users:manage', icon: '◌', match: (p) => p === '/admin/users' || p === '/admin/roles' || p === '/admin/tokens' },
+  { to: '/admin/bindings', label: 'Who can act', perm: 'clusters:manage', icon: '⛓' },
+  { to: '/admin/policies', label: 'Guardrails', perm: 'policies:manage', icon: '◆' },
+]
+
+function isActive(item: NavItem, path: string) {
+  if (item.match) return item.match(path)
+  if (item.to === '/') return path === '/'
+  return path === item.to || path.startsWith(item.to + '/')
+}
+
+function NavLinks({ items, can, path }: { items: NavItem[]; can: (p: string) => boolean; path: string }) {
+  const visible = items.filter((n) => !n.perm || can(n.perm))
+  if (!visible.length) return null
+  return (
+    <>
+      {visible.map((n) => (
+        <Link
+          key={n.to}
+          to={n.to}
+          className={`nav-item${isActive(n, path) ? ' active' : ''}`}
+          aria-current={isActive(n, path) ? 'page' : undefined}
+        >
+          <span className="icon" aria-hidden>
+            {n.icon}
+          </span>
+          {n.label}
+        </Link>
+      ))}
+    </>
+  )
+}
+
+export default function Layout() {
+  const { user, logout, can } = useAuth()
+  const [confirmLogout, setConfirmLogout] = useState(false)
+  const { density, navOpen, setNavOpen } = useShell()
+  const loc = useLocation()
+  // people with only per-application grants still need the Applications entry
+  const hasAppGrants = Object.keys(user?.app_permissions ?? {}).length > 0
+  const canNav = (perm: string) => can(perm) || (perm === 'apps:read' && hasAppGrants)
+
+  useEffect(() => {
+    if (!confirmLogout) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setConfirmLogout(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [confirmLogout])
+
+  useEffect(() => {
+    setNavOpen(false)
+  }, [loc.pathname, setNavOpen])
+
+  return (
+    <div className={`app density-${density}${navOpen ? ' nav-open' : ''}`}>
+      <a className="skip-link" href="#main">
+        Skip to content
+      </a>
+      <aside className="sidebar" aria-label="Primary navigation">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden>
+            ⎈
+          </span>
+          <div>
+            <strong>Simple K8S</strong>
+            <p>See it, then change it</p>
+          </div>
+        </div>
+
+        <nav className="nav-group" aria-label="KodeMill">
+          <p className="nav-group-label">KodeMill</p>
+          <NavLinks items={kodemill} can={can} path={loc.pathname} />
+        </nav>
+
+        <nav className="nav-group" aria-label="Operations">
+          <p className="nav-group-label">Cluster</p>
+          <NavLinks items={operations} can={can} path={loc.pathname} />
+        </nav>
+
+        {gitops.some((n) => canNav(n.perm)) && (
+          <nav className="nav-group" aria-label="GitOps">
+            <p className="nav-group-label">GitOps</p>
+            <NavLinks items={gitops} can={canNav} path={loc.pathname} />
+          </nav>
+        )}
+
+        <nav className="nav-group" aria-label="Platform">
+          <p className="nav-group-label">Trust</p>
+          <NavLinks items={platform} can={can} path={loc.pathname} />
+        </nav>
+
+        {admin.some((n) => can(n.perm)) && (
+          <nav className="nav-group" aria-label="Administration">
+            <p className="nav-group-label">Admin</p>
+            <NavLinks items={admin} can={can} path={loc.pathname} />
+          </nav>
+        )}
+
+        <footer className="sidebar-foot">
+          <span className="mono">{user?.display_name}</span>
+          <span className="roles">{user?.roles?.join(' · ')}</span>
+          <button type="button" className="btn btn--ghost" style={{ marginTop: '0.5rem', paddingLeft: 0 }} onClick={() => setConfirmLogout(true)}>
+            Sign out
+          </button>
+        </footer>
+      </aside>
+
+      <TopBar />
+
+      <main className="main" id="main">
+        <div className="main-inner">
+          <Outlet />
+        </div>
+      </main>
+      {confirmLogout && (
+        <div className="modal-backdrop" onClick={() => setConfirmLogout(false)}>
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="logout-title" onClick={(e) => e.stopPropagation()}>
+            <h2 id="logout-title">Sign out?</h2>
+            <p>You are signed in as <strong>{user?.display_name}</strong>. You will need to sign in again to continue.</p>
+            <div className="drawer-actions">
+              <button type="button" className="btn" autoFocus onClick={() => setConfirmLogout(false)}>Cancel</button>
+              <button type="button" className="btn btn--primary" onClick={logout}>Sign out</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,20 @@
+# dependencies and build output
+node_modules/
+dist/
+frontend/dist/
+*.tsbuildinfo
+*.exe
+
+# secrets and local config — never commit
+.env
+.env.*
+!.env.example
+*.kubeconfig
+deploy/*.kubeconfig
+*.pem
+*.key
+
+# editor / OS
+.DS_Store
+.idea/
+.vscode/

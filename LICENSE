@@ -1,0 +1,31 @@
+Simple K8S — Proprietary Software License
+
+Copyright (c) 2026 KodeMill. All rights reserved.
+
+This software, including its source code, documentation, container images and
+related materials (together, the "Software"), is the confidential and
+proprietary property of KodeMill.
+
+No license or other right is granted to any person to use, copy, modify, merge,
+publish, distribute, sublicense, host, sell, or create derivative works of the
+Software, in whole or in part, except as KodeMill expressly authorises in a
+separate written agreement. Access to this repository, to a built copy of the
+Software, or to its documentation does not by itself grant any such right.
+
+Third-party components included in or used by the Software (for example the Go
+modules listed in backend/go.mod and the npm packages listed in
+frontend/package.json) remain the property of their respective owners and are
+licensed to you under their own terms, which are not changed by this license.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+KODEMILL BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+KodeMill may release the Software, or parts of it, under a different license
+(including an open-source license) at its sole discretion. Until it does, the
+terms above apply.
+
+Contact: https://kodemill.com/contact/
