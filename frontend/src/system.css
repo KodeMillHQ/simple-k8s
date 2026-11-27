@@ -1612,9 +1612,11 @@ legend {
 .kmx-tagline { margin: 6px 0 0; font-weight: 600; color: var(--text-secondary); }
 .kmx-platforms { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
 .kmx-platforms li {
-  font-size: 0.66rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-  padding: 2px 8px; border-radius: 6px; border: 1px solid var(--border-subtle); color: var(--text-secondary);
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 0.75rem; font-weight: 600; padding: 3px 10px 3px 8px; border-radius: 999px;
+  border: 1px solid var(--border-subtle); background: var(--bg-2, transparent); color: var(--text-secondary);
 }
+.kmx-platforms li svg { opacity: 0.8; }
 .kmx-links { display: flex; gap: 8px; flex-wrap: wrap; }
 .kmx-links a.btn { text-decoration: none; }
 .kmx-links a.btn--primary, .kmx-links a.btn--primary:visited { color: #fff; background: var(--km-accent); border-color: var(--km-accent); }
@@ -1639,6 +1641,30 @@ legend {
 .kmx-card .kmx-cat { align-self: flex-start; }
 .kmx-desc { margin: 4px 0 0; color: var(--text-secondary); flex: 1; }
 .kmx-card .kmx-links { margin-top: 14px; }
+.kmx-trust li { display: inline-flex; align-items: center; gap: 8px; }
+.kmx-trust li svg { color: var(--accent, currentColor); }
+.kmx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.kmx-row {
+  background: var(--bg-1); border: 1px solid var(--border-subtle); border-left: 4px solid var(--km-accent);
+  border-radius: var(--radius-md, 12px); padding: 16px 20px;
+}
+.kmx-row-main { display: grid; grid-template-columns: 56px 1fr auto; gap: 16px; align-items: center; }
+.kmx-row-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kmx-row-head h3 { margin: 0; font-size: 1.1rem; }
+.kmx-row-actions { display: flex; gap: 8px; align-items: center; }
+.kmx-row-actions .kmx-links a { white-space: nowrap; }
+.kmx-chev { display: inline-block; transition: transform 0.12s ease; }
+.kmx-chev.is-open { transform: rotate(180deg); }
+.kmx-details { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
+.kmx-details p { margin: 0; max-width: 70ch; color: var(--text-secondary); }
+.kmx-more { display: inline-block; margin-top: 10px; font-weight: 600; font-size: 0.88rem; }
+@media (max-width: 760px) {
+  .kmx-row-main { grid-template-columns: 56px 1fr; }
+  .kmx-row-actions { grid-column: 1 / -1; }
+  .kmx-row-actions .btn { flex: 1; text-align: center; justify-content: center; }
+  .kmx-row-actions .kmx-links { flex: 1; }
+  .kmx-row-actions .kmx-links a { display: block; }
+}
 .kmx-trust {
   list-style: none; display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 28px 0 0; padding: 14px 20px;
   border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 12px); background: var(--bg-1);

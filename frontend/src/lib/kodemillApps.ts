@@ -13,6 +13,7 @@ export type KodemillApp = {
   description: string
   url: string
   host: string
+  cta: string // short, app-specific label for the primary button
   extra?: { label: string; url: string }
 }
 
@@ -29,6 +30,7 @@ export const kodemillApps: KodemillApp[] = [
     accent: '#4f46e5',
     platforms: ['Linux', 'K3s'],
     url: 'https://stratanode.io',
+    cta: 'Explore Strata',
     host: 'stratanode.io',
   },
   {
@@ -42,6 +44,7 @@ export const kodemillApps: KodemillApp[] = [
     accent: '#15803d',
     platforms: ['Android', 'iOS'],
     url: 'https://nutrispend.app',
+    cta: 'Start Saving',
     host: 'nutrispend.app',
     extra: { label: 'On kodemill.com', url: 'https://kodemill.com/nutrispend/' },
   },
@@ -56,6 +59,7 @@ export const kodemillApps: KodemillApp[] = [
     accent: '#1d4ed8',
     platforms: ['Windows', 'Linux', 'Android', 'iOS'],
     url: 'https://kodemill.com/local-share/',
+    cta: 'Start Sharing',
     host: 'kodemill.com',
     extra: { label: 'Help center', url: 'https://local-share-kb.kodemill.com' },
   },
@@ -71,6 +75,7 @@ export const kodemillApps: KodemillApp[] = [
     accent: '#c2410c',
     platforms: ['Windows', 'Linux', 'Android', 'iOS'],
     url: 'https://kodemill.com/tally/',
+    cta: 'Get Tally',
     host: 'kodemill.com',
     extra: { label: 'Help center', url: 'https://tally-kb.kodemill.com' },
   },
@@ -85,6 +90,7 @@ export const kodemillApps: KodemillApp[] = [
     accent: '#be123c',
     platforms: ['Windows', 'Linux', 'Android'],
     url: 'https://kodemill.com/battery-mesh/',
+    cta: 'See Battery Mesh',
     host: 'kodemill.com',
   },
   {
@@ -98,6 +104,7 @@ export const kodemillApps: KodemillApp[] = [
     accent: '#0f766e',
     platforms: ['Android', 'iOS'],
     url: 'https://kodemill.com/did-i/',
+    cta: 'Try It Now',
     host: 'kodemill.com',
   },
 ]

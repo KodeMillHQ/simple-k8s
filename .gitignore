@@ -1,3 +1,6 @@
+# Designs
+design/
+
 # dependencies and build output
 node_modules/
 dist/
