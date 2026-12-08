@@ -4,6 +4,10 @@ A **safe Kubernetes operations dashboard with GitOps**, built by [KodeMill](http
 
 It layers **dashboard roles** on top of **Kubernetes RBAC** (impersonation + safety guardrails) so junior engineers can ship changes without one-click cluster disasters, and it adds **ArgoCD-style applications**: connect a Git repository, and the cluster is kept in line with it — with live resource trees, diffs, events, logs and one-click rollback.
 
+![Simple K8S showing an application out of sync with Git, with the diff of what differs (sample data)](docs/images/simple-k8s-drift.png)
+
+*An application that has drifted from Git: the diff shows 2 replicas in Git against 5 in the cluster. Screen shows sample data.*
+
 - **Dashboard roles & guardrails** — viewer / operator / admin out of the box, custom roles, per-app access, confirmation prompts for risky changes, namespace allow-lists.
 - **GitOps** — repositories and saved credentials, YAML / Kustomize / Helm sources, auto-sync with prune and self-heal, webhooks, sync history and rollback.
 - **Kubernetes-native** — users, roles, repos and apps are stored as custom resources in your cluster. Postgres holds only the audit log.
