@@ -1589,93 +1589,6 @@ legend {
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
 
-.km-icon { width: 64px; height: 64px; border-radius: 22%; object-fit: contain; }
-
-/* KodeMill apps — layout inspired by the KodeMill Store */
-.kmx-hero {
-  padding: 28px 28px 24px;
-  margin-bottom: 24px;
-  border-radius: var(--radius-lg, 16px);
-  border: 1px solid var(--border-subtle);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--accent, #0f766e) 14%, var(--bg-1)), color-mix(in srgb, #6366f1 12%, var(--bg-1)));
-}
-.kmx-hero h1 { margin: 4px 0 8px; font-size: clamp(1.7rem, 3vw, 2.4rem); letter-spacing: -0.03em; }
-.kmx-lede { margin: 0 0 16px; color: var(--text-secondary); max-width: 52ch; }
-.kmx-heading { font-size: 1.15rem; margin: 24px 0 12px; }
-.kmx-heading .muted { font-weight: 400; font-size: 0.9rem; margin-left: 6px; }
-.kmx-icon { width: 56px; height: 56px; border-radius: 22%; object-fit: contain; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
-.kmx-icon--lg { width: 96px; height: 96px; }
-.kmx-cat {
-  display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
-  color: var(--km-accent); background: color-mix(in srgb, var(--km-accent) 14%, transparent);
-}
-.kmx-tagline { margin: 6px 0 0; font-weight: 600; color: var(--text-secondary); }
-.kmx-platforms { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
-.kmx-platforms li {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 0.75rem; font-weight: 600; padding: 3px 10px 3px 8px; border-radius: 999px;
-  border: 1px solid var(--border-subtle); background: var(--bg-2, transparent); color: var(--text-secondary);
-}
-.kmx-platforms li svg { opacity: 0.8; }
-.kmx-links { display: flex; gap: 8px; flex-wrap: wrap; }
-.kmx-links a.btn { text-decoration: none; }
-.kmx-links a.btn--primary, .kmx-links a.btn--primary:visited { color: #fff; background: var(--km-accent); border-color: var(--km-accent); }
-.kmx-spot {
-  display: grid; grid-template-columns: 96px 1fr auto; gap: 24px; align-items: center;
-  padding: 24px; border-radius: var(--radius-lg, 16px);
-  border: 1px solid var(--border-subtle); border-top: 4px solid var(--km-accent);
-  background: linear-gradient(120deg, color-mix(in srgb, var(--km-accent) 9%, var(--bg-1)), var(--bg-1) 60%);
-}
-.kmx-spot h3 { margin: 6px 0 0; font-size: 1.7rem; letter-spacing: -0.02em; }
-.kmx-spot-body p { margin: 8px 0 0; max-width: 62ch; }
-.kmx-spot .kmx-links { flex-direction: column; align-items: stretch; }
-.kmx-spot .kmx-links a { text-align: center; white-space: nowrap; }
-.kmx-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
-.kmx-card {
-  display: flex; flex-direction: column; gap: 6px; padding: 20px;
-  background: var(--bg-1); border: 1px solid var(--border-subtle); border-top: 4px solid var(--km-accent);
-  border-radius: var(--radius-md, 12px); transition: transform 0.12s ease, box-shadow 0.12s ease;
-}
-.kmx-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0,0,0,0.12); }
-.kmx-card h3 { margin: 8px 0 0; font-size: 1.15rem; }
-.kmx-card .kmx-cat { align-self: flex-start; }
-.kmx-desc { margin: 4px 0 0; color: var(--text-secondary); flex: 1; }
-.kmx-card .kmx-links { margin-top: 14px; }
-.kmx-trust li { display: inline-flex; align-items: center; gap: 8px; }
-.kmx-trust li svg { color: var(--accent, currentColor); }
-.kmx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.kmx-row {
-  background: var(--bg-1); border: 1px solid var(--border-subtle); border-left: 4px solid var(--km-accent);
-  border-radius: var(--radius-md, 12px); padding: 16px 20px;
-}
-.kmx-row-main { display: grid; grid-template-columns: 56px 1fr auto; gap: 16px; align-items: center; }
-.kmx-row-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.kmx-row-head h3 { margin: 0; font-size: 1.1rem; }
-.kmx-row-actions { display: flex; gap: 8px; align-items: center; }
-.kmx-row-actions .kmx-links a { white-space: nowrap; }
-.kmx-chev { display: inline-block; transition: transform 0.12s ease; }
-.kmx-chev.is-open { transform: rotate(180deg); }
-.kmx-details { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border-subtle); }
-.kmx-details p { margin: 0; max-width: 70ch; color: var(--text-secondary); }
-.kmx-more { display: inline-block; margin-top: 10px; font-weight: 600; font-size: 0.88rem; }
-@media (max-width: 760px) {
-  .kmx-row-main { grid-template-columns: 56px 1fr; }
-  .kmx-row-actions { grid-column: 1 / -1; }
-  .kmx-row-actions .btn { flex: 1; text-align: center; justify-content: center; }
-  .kmx-row-actions .kmx-links { flex: 1; }
-  .kmx-row-actions .kmx-links a { display: block; }
-}
-.kmx-trust {
-  list-style: none; display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 28px 0 0; padding: 14px 20px;
-  border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 12px); background: var(--bg-1);
-  font-weight: 600; font-size: 0.9rem; color: var(--text-secondary);
-}
-@media (prefers-reduced-motion: reduce) { .kmx-card { transition: none; } .kmx-card:hover { transform: none; } }
-@media (max-width: 760px) {
-  .kmx-spot { grid-template-columns: 72px 1fr; }
-  .kmx-spot .kmx-links { grid-column: 1 / -1; flex-direction: row; }
-  .kmx-icon--lg { width: 72px; height: 72px; }
-}
 
 .about-table { margin-top: 16px; }
 .about-table tbody th { width: 200px; text-align: left; font-weight: 600; color: var(--text-secondary); background: transparent; text-transform: none; letter-spacing: 0; font-size: inherit; }
@@ -1713,11 +1626,6 @@ legend {
 .open-items { list-style: none; margin: 0; padding: 4px; max-height: 300px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: 10px; }
 .open-items label { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 7px; cursor: pointer; }
 .open-items label:hover, .open-items label.is-picked { background: var(--accent-soft, rgba(15, 118, 110, 0.12)); }
-
-.kmx-highlights { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; }
-.kmx-highlights li { font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: var(--km-accent); background: color-mix(in srgb, var(--km-accent) 14%, transparent); }
-.kmx-best { margin: 10px 0 0; font-size: 0.88rem; }
-.kmx-best strong { color: var(--km-accent); text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.06em; margin-right: 6px; }
 
 /* Icon-only action buttons, grouped */
 .icon-actions { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }

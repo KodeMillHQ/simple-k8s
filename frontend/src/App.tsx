@@ -16,7 +16,6 @@ import SettingsPage from './pages/SettingsPage'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 import ReposPage from './pages/ReposPage'
 import CredentialsPage from './pages/CredentialsPage'
-import KodemillAppsPage from './pages/KodemillAppsPage'
 import AboutPage from './pages/AboutPage'
 import AppsPage from './pages/AppsPage'
 import AppDetailPage from './pages/AppDetailPage'
@@ -51,7 +50,6 @@ export default function App() {
         <Route path="nodes" element={<NodesPage />} />
         <Route path="nodes/:name" element={<NodesPage />} />
         <Route path="audit" element={<AuditPage />} />
-        <Route path="kodemill" element={<KodemillAppsPage />} />
         <Route path="about" element={<AboutPage />} />
         <Route path="apps" element={<AppsPage />} />
         <Route path="apps/:name" element={<AppDetailPage />} />

@@ -4,7 +4,7 @@ import { useAuth } from '../auth'
 import { useShell } from '../context/ShellContext'
 import TopBar from './TopBar'
 
-type NavItem = { to: string; label: string; perm: string; icon: string; match?: (path: string) => boolean }
+type NavItem = { to: string; label: string; perm: string; icon: string; match?: (path: string) => boolean; external?: boolean }
 
 const operations: NavItem[] = [
   { to: '/', label: 'Overview', perm: 'clusters:read', icon: '◉' },
@@ -20,7 +20,7 @@ const gitops: NavItem[] = [
 ]
 
 const kodemill: NavItem[] = [
-  { to: '/kodemill', label: 'KodeMill apps', perm: '', icon: '✦' },
+  { to: 'https://kodemill.com', label: 'KodeMill apps', perm: '', icon: '✦', external: true },
   { to: '/about', label: 'About', perm: '', icon: 'ⓘ' },
 ]
 
@@ -46,7 +46,16 @@ function NavLinks({ items, can, path }: { items: NavItem[]; can: (p: string) => 
   if (!visible.length) return null
   return (
     <>
-      {visible.map((n) => (
+      {visible.map((n) =>
+        n.external ? (
+          <a key={n.to} href={n.to} target="_blank" rel="noopener noreferrer" className="nav-item">
+            <span className="icon" aria-hidden>
+              {n.icon}
+            </span>
+            {n.label}
+            <span aria-label="opens kodemill.com in a new tab"> ↗</span>
+          </a>
+        ) : (
         <Link
           key={n.to}
           to={n.to}
@@ -58,7 +67,8 @@ function NavLinks({ items, can, path }: { items: NavItem[]; can: (p: string) => 
           </span>
           {n.label}
         </Link>
-      ))}
+        ),
+      )}
     </>
   )
 }

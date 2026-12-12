@@ -57,6 +57,7 @@ export default function AboutPage() {
                   <tr><th scope="row">Version</th><td className="mono">{a.version}{a.revision ? ` · ${a.revision}` : ''}</td></tr>
                   <tr><th scope="row">Runtime</th><td className="mono">{a.go_version}</td></tr>
                   <tr><th scope="row">API uptime</th><td>{uptime(a.uptime_seconds)} <span className="muted">(since {new Date(a.started_at).toLocaleString()})</span></td></tr>
+                  <tr><th scope="row">License</th><td>Apache-2.0 · created by <a href="https://kodemill.com" target="_blank" rel="noopener noreferrer">KodeMill</a></td></tr>
                   <tr><th scope="row">Single sign-on</th><td>{a.oidc_enabled ? 'Enabled' : 'Not configured'}</td></tr>
                   {a.home_cluster && <tr><th scope="row">Home cluster</th><td className="mono">{a.home_cluster}</td></tr>}
                   {a.namespace && <tr><th scope="row">Namespace</th><td className="mono">{a.namespace}</td></tr>}
@@ -76,7 +77,7 @@ export default function AboutPage() {
           <h2 id="about-km">KodeMill</h2>
           <p className="settings-lead">
             KodeMill is an independent software studio in Beirut, Lebanon, building privacy-first apps with no ads and no selling of data.
-            See the full list under <strong>KodeMill apps</strong>.
+            See the full list of apps at <a href="https://kodemill.com" target="_blank" rel="noopener noreferrer">kodemill.com</a>.
           </p>
           <div className="role-chips">
             {links.map((l) => (
