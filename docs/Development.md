@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-Go 1.25+, Node 20+, Docker (for PostgreSQL), and a Kubernetes cluster to use as the home cluster. A throwaway cluster (k3s, kind) is ideal.
+Go 1.26+, Node 20+, Docker (for PostgreSQL), and a Kubernetes cluster to use as the home cluster. A throwaway cluster (k3s, kind) is ideal.
 
 ## Run it locally
 

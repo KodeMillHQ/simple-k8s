@@ -259,7 +259,7 @@ Default roles: **viewer** (read-only), **operator** (create/update/delete in all
 
 ## Local development
 
-Prerequisites: Go 1.25+, Node 20+, Docker (for Postgres), and a cluster to use as the home cluster.
+Prerequisites: Go 1.26+, Node 20+, Docker (for Postgres), and a cluster to use as the home cluster.
 
 ```bash
 make db        # Postgres on the host network (docker-compose.dev.yml)
