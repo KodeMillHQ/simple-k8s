@@ -38,7 +38,7 @@
 
 - The browser keeps the session token in local storage. Use a strict TLS setup and consider short sessions' trade-offs (sessions last 12 hours).
 - People with **no role mapping** on a cluster act through the API's own credentials there ([Cluster Access](Cluster-Access#who-acts-when-nobody-is-mapped)). Keep that identity narrow.
-- The UI loads fonts and the code editor from public CDNs. If that is unacceptable in your environment, self-host them or restrict egress accordingly.
+- The UI is self-contained: the fonts and the code editor are bundled, so the browser makes no requests to third-party hosts and the dashboard works in air-gapped networks.
 
 ## Reporting a vulnerability
 

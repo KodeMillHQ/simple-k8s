@@ -1,4 +1,5 @@
 import { useConfirm } from '../components/Confirm'
+import '../lib/monacoSetup'
 import Editor from '@monaco-editor/react'
 import { FormEvent, useEffect, useState } from 'react'
 import Drawer from '../components/Drawer'
