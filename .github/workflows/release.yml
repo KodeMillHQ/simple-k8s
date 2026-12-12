@@ -83,7 +83,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ steps.owner.outputs.name }}/simple-k8s-${{ matrix.service }}
           # 1.2.3 → 1.2.3, 1.2, 1 and latest; a pre-release (1.2.3-rc.1) only gets its own tag
