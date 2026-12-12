@@ -123,4 +123,4 @@ jobs:
           flags=(--generate-notes --verify-tag)
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$TAG" "${flags[@]}" --title "Simple K8S $TAG" \
-            docker-compose.yml .env.example deploy/rbac.yaml deploy/make-kubeconfig.sh
+            docker-compose.yml .env.example deploy/rbac.yaml deploy/make-kubeconfig.sh LICENSE NOTICE

@@ -8,6 +8,9 @@ RUN npm run build
 
 # Static files + reverse proxy to the API, as an unprivileged nginx.
 FROM nginxinc/nginx-unprivileged:1.27-alpine
+LABEL org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="KodeMill" \
+      org.opencontainers.image.url="https://kodemill.com"
 # where /api is forwarded; override for a differently named API service
 ENV API_UPSTREAM=api:8080
 COPY nginx.conf.template /etc/nginx/templates/default.conf.template

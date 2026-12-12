@@ -313,4 +313,6 @@ Pushing a version tag (`git tag v1.0.0 && git push origin v1.0.0`) runs the pipe
 
 ## License
 
-Proprietary — © KodeMill, all rights reserved. See [LICENSE](LICENSE). The source is closed for now; the license may change in the future.
+Simple K8S is open source under the [Apache License 2.0](LICENSE), © 2026 [KodeMill](https://kodemill.com).
+
+If you redistribute it — as source, a build, or a container image, modified or not — keep the [NOTICE](NOTICE) file with it. It credits KodeMill and links to https://kodemill.com, as section 4(d) of the license requires. The KodeMill name and logos are not licensed for use as your own branding (section 6).

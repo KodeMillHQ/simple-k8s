@@ -39,4 +39,4 @@ It sits between your team and your clusters:
 
 > Simple K8S was previously called *K8s Editor*. Some internal identifiers keep the original name so existing installs and their data keep working — see [Architecture → Naming](Architecture#naming).
 
-*License: proprietary, © KodeMill — see the repository's `LICENSE` file.*
+*License: Apache-2.0, © KodeMill — see the repository's `LICENSE` and `NOTICE` files.*

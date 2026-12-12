@@ -12,6 +12,9 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
  && mkdir -p /out/data/git
 
 FROM gcr.io/distroless/static-debian12:nonroot
+LABEL org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.vendor="KodeMill" \
+      org.opencontainers.image.url="https://kodemill.com"
 COPY --from=build /out/k8s-editor /k8s-editor
 COPY --chown=65532:65532 --from=build /out/data /data
 COPY migrations /migrations
