@@ -1,0 +1,42 @@
+# Betterleaks / gitleaks configuration for Simple K8S.
+# Keeps the default rules and allowlists only the known false positives below,
+# so a real new finding is not buried in noise. Run:  betterleaks git .
+
+title = "Simple K8S"
+
+[extend]
+useDefault = true
+
+# The local-development database credential. It is documented, bound to
+# 127.0.0.1 in docker-compose.dev.yml, and the production compose file requires
+# POSTGRES_PASSWORD to be set (there is no default).
+[[allowlists]]
+description = "local-dev Postgres default (k8seditor:k8seditor@localhost)"
+condition = "AND"
+regexTarget = "line"
+paths = [
+  '''^Makefile$''',
+  '''^README\.md$''',
+  '''^docs/Configuration\.md$''',
+  '''^backend/internal/config/config\.go$''',
+  '''^docker-compose\.dev\.yml$''',
+]
+regexes = [
+  '''k8seditor:k8seditor@localhost''',
+  '''POSTGRES_PASSWORD:\s*k8seditor''',
+]
+
+# Test fixtures and UI labels that only look like credentials.
+[[allowlists]]
+description = "test fixture (base64 of a dummy value) in the gitops unit test"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^backend/internal/gitops/unit_test\.go$''']
+regexes = ['''"password":\s*"aHVudGVyMg=="''']
+
+[[allowlists]]
+description = "form label text, not a credential"
+condition = "AND"
+regexTarget = "line"
+paths = ['''^frontend/src/pages/AdminUsersPage\.tsx$''']
+regexes = ['''Reset password''']
