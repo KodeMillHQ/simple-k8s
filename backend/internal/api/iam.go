@@ -152,6 +152,9 @@ func (s *Server) audit(ctx context.Context, u *models.User, clusterID *uuid.UUID
 	if clusterID != nil {
 		e.ClusterName = s.clusterNameByID(*clusterID)
 	}
+	if s.audits == nil { // not configured (tests); the previous nil *audit.Logger was a no-op too
+		return
+	}
 	s.audits.Log(ctx, e)
 }
 

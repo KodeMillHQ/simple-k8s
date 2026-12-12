@@ -23,9 +23,15 @@ import (
 	"github.com/kodemillhq/simple-k8s/internal/policy"
 )
 
+// auditSink is what the handlers need from the audit store; tests substitute a fake.
+type auditSink interface {
+	Log(ctx context.Context, e audit.Entry)
+	List(ctx context.Context, limit int) ([]models.AuditLog, error)
+}
+
 type Server struct {
 	st         *kstore.Store
-	audits     *audit.Logger
+	audits     auditSink
 	auth       *auth.Service
 	k8s        *k8s.Manager
 	policy     *policy.Engine

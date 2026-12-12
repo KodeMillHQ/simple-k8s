@@ -55,6 +55,7 @@ func (s *Server) evaluateAction(w http.ResponseWriter, r *http.Request) {
 	}
 	u, _ := auth.UserFromContext(r.Context())
 	if !s.canMutate(u, body.Verb) {
+		s.audit(r.Context(), u, &cid, body.Verb, body.Resource, body.Namespace, false, "your role lacks permission for this action", body.DryRun)
 		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 		return
 	}
@@ -66,6 +67,7 @@ func (s *Server) evaluateAction(w http.ResponseWriter, r *http.Request) {
 	}
 	dec, err := s.policy.Evaluate(r.Context(), u, cid, req)
 	if err != nil {
+		s.audit(r.Context(), u, &cid, body.Verb, body.Resource, body.Namespace, false, err.Error(), body.DryRun)
 		http.Error(w, marshalErr(err), http.StatusForbidden)
 		return
 	}
@@ -107,7 +109,11 @@ func (s *Server) executeAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.UserFromContext(r.Context())
+	// Every refusal on this path is audited too: a client can call execute directly
+	// without going through evaluate, and a blocked attempt is exactly what an audit
+	// log is for.
 	if !s.canMutate(u, body.Verb) {
+		s.audit(r.Context(), u, &cid, body.Verb, body.Resource, body.Namespace, false, "your role lacks permission for this action", body.DryRun)
 		http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
 		return
 	}
@@ -119,10 +125,12 @@ func (s *Server) executeAction(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			reason = err.Error()
 		}
+		s.audit(r.Context(), u, &cid, body.Verb, body.Resource, body.Namespace, false, reason, body.DryRun)
 		http.Error(w, marshalErr(fmt.Errorf("%s", reason)), http.StatusForbidden)
 		return
 	}
 	if dec.RequireConfirm {
+		s.audit(r.Context(), u, &cid, body.Verb, body.Resource, body.Namespace, false, "confirmation required but not given", body.DryRun)
 		http.Error(w, `{"error":"confirmation required"}`, http.StatusConflict)
 		return
 	}
@@ -148,6 +156,7 @@ func (s *Server) confirmAction(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFromContext(r.Context())
 	pc, ok := s.confirms.Get(body.ConfirmationToken)
 	if !ok || pc.UserID != u.ID || pc.ClusterID != cid {
+		s.audit(r.Context(), u, &cid, "confirm", "confirmation", "", false, "invalid or expired confirmation token", false)
 		http.Error(w, `{"error":"invalid or expired confirmation"}`, http.StatusBadRequest)
 		return
 	}
