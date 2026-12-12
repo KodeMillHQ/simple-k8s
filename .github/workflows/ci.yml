@@ -1,0 +1,64 @@
+# Runs on pull requests and on pushes to main. (Releases are a separate workflow
+# that only runs when a version tag is pushed.)
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Vet and unit tests
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test ./...
+      - name: Known vulnerabilities in Go dependencies
+        working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Typecheck and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Known vulnerabilities in production dependencies
+        working-directory: frontend
+        run: npm audit --omit=dev --audit-level=high
+
+  compose:
+    name: Compose and images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: POSTGRES_PASSWORD=x JWT_SECRET=x KUBECONFIG_FILE=./.env.example docker compose config -q
+      - name: Dockerfiles lint clean
+        run: |
+          for d in backend frontend db; do docker build --check "$d"; done
