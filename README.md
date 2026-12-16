@@ -13,6 +13,19 @@ It layers **dashboard roles** on top of **Kubernetes RBAC** (impersonation + saf
 - **Kubernetes-native** — users, roles, repos and apps are stored as custom resources in your cluster. Postgres holds only the audit log.
 - **SSO** — optional OpenID Connect, with group → role mapping.
 
+## Quick start
+
+You need Docker (with Compose), `kubectl` pointing at the cluster that will store Simple K8S's state, and `openssl`:
+
+```bash
+git clone https://github.com/KodeMillHQ/simple-k8s.git && cd simple-k8s
+./deploy/make-kubeconfig.sh                       # least-privilege kubeconfig for the API
+cp .env.example .env                              # set POSTGRES_PASSWORD, JWT_SECRET (openssl rand -hex 32), KUBECONFIG_FILE=./deploy/k8s-editor.kubeconfig
+docker compose up -d --build
+```
+
+Open <http://localhost:8080> → **First install? Bootstrap admin** → create the administrator. Step-by-step, including your first GitOps application: **[Getting Started](docs/Getting-Started.md)**.
+
 ## Documentation
 
 Full documentation lives in [`docs/`](docs/Home.md) (it can also be published to a GitHub wiki with `scripts/publish-wiki.sh`):
@@ -168,7 +181,7 @@ k8s-editor.example.com {
 docker login ghcr.io
 echo "REGISTRY=ghcr.io/<your-org>" >> .env && echo "TAG=1.0.0" >> .env
 docker compose build
-docker compose push           # pushes k8s-editor-web / -api / -db
+docker compose push           # pushes simple-k8s-web / -api / -db
 ```
 
 On the server, copy `docker-compose.yml` and `.env`, then `docker compose pull && docker compose up -d`. (`build:` entries are ignored when you only pull.)
@@ -259,7 +272,7 @@ Default roles: **viewer** (read-only), **operator** (create/update/delete in all
 
 ## Local development
 
-Prerequisites: Go 1.25+, Node 20+, Docker (for Postgres), and a cluster to use as the home cluster.
+Prerequisites: Go 1.26+, Node 20+, Docker (for Postgres), and a cluster to use as the home cluster.
 
 ```bash
 make db        # Postgres on the host network (docker-compose.dev.yml)

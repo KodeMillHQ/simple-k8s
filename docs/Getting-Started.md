@@ -2,15 +2,34 @@
 
 This page takes you from nothing to a running Simple K8S with a first application deployed from Git. It uses Docker Compose; allow about 15 minutes.
 
+## Quick start
+
+From a clone of the repository, with `docker`, `kubectl` and `openssl` installed and `kubectl` pointing at the cluster you want as the home cluster:
+
+```bash
+./deploy/make-kubeconfig.sh                 # dedicated, least-privilege kubeconfig for the API
+cp .env.example .env                        # then set POSTGRES_PASSWORD, JWT_SECRET, KUBECONFIG_FILE
+docker compose up -d --build                # web + api + db
+```
+
+Open <http://localhost:8080>, choose **First install? Bootstrap admin**, and create the first administrator. The steps below explain each command and what to change for your setup.
+
 ## What you need
 
 - **Docker** with the Compose plugin, on the machine that will run Simple K8S.
+- **`kubectl`** and **`openssl`** on the machine where you run the setup commands. The kubeconfig script needs permission to create a namespace, a ClusterRole and a ClusterRoleBinding in the home cluster.
 - A **Kubernetes cluster** to use as the *home cluster*, and `kubectl` access to it for one setup command. The home cluster stores users, roles, repositories and applications as custom resources. It can also be a deployment target.
 - A way to reach that cluster's API server **from inside a container** (see step 2).
 
 ## 1. Get the files
 
-Clone the repository, or download the *deployment bundle* attached to a [release](Releasing) (`docker-compose.yml`, `.env.example`, `deploy/rbac.yaml`, `deploy/make-kubeconfig.sh`).
+Clone the repository to build the images yourself:
+
+```bash
+git clone https://github.com/KodeMillHQ/simple-k8s.git && cd simple-k8s
+```
+
+Or download the *deployment bundle* attached to a [release](Releasing) (`docker-compose.yml`, `.env.example`, `deploy/rbac.yaml`, `deploy/make-kubeconfig.sh`). The bundle has no source code, so Compose pulls the published images instead of building them (see step 4). Keep the `deploy/` folder next to `docker-compose.yml` and make the script executable (`chmod +x deploy/make-kubeconfig.sh`).
 
 ## 2. Give the API access to the home cluster
 
@@ -49,16 +68,33 @@ Set `PUBLIC_URL` to the address people will type in the browser (default `http:/
 
 ## 4. Start
 
+**From a clone** (builds the images locally):
+
 ```bash
 docker compose up -d --build
-docker compose ps            # api, db and web should become "healthy"
+```
+
+**From a release bundle** (pulls the published images; they are private unless the owner made the packages public, so log in with a token that has `read:packages`):
+
+```bash
+echo "REGISTRY=ghcr.io/<owner-in-lowercase>" >> .env
+echo "TAG=1.2.3" >> .env                    # the release you downloaded, without the "v"
+docker login ghcr.io
+docker compose pull && docker compose up -d
+```
+
+Then check that everything is healthy:
+
+```bash
+docker compose ps            # api, db and web should become "healthy" (api can take ~30 s)
+docker compose logs api      # first place to look if one is not
 ```
 
 On first start the API installs its custom resource definitions in the home cluster, creates its namespace, seeds the default roles and policy, and registers the home cluster as the first deployment target.
 
 ## 5. Create the first administrator
 
-Open `http://localhost:8080`. Choose **First install? Bootstrap admin** and create the account. This works **only while no user exists** — do it immediately after the first start, before exposing the site.
+Open `http://localhost:8080` (or your `PUBLIC_URL` / `WEB_PORT`). On the sign-in page choose **First install? Bootstrap admin** and create the account. This works **only while no user exists** — do it immediately after the first start, before exposing the site.
 
 ## 6. Add another cluster (optional)
 
@@ -67,11 +103,22 @@ Use the top-bar cluster dropdown → **＋ Add cluster…**, or **Settings → C
 ## 7. Deploy your first application
 
 1. **Settings → Credentials** (skip for public repositories): save an SSH deploy key or a username/token once.
-2. **GitOps → Repositories → Connect repository**: enter the URL, pick the credential, then use **Test** to see the branches.
-3. **GitOps → Applications → New application**: choose the repository, revision (`main`), the path that holds your manifests, the manifest type (plain YAML, Kustomize or Helm), the destination cluster and namespace, and the **sync identity** (the Kubernetes user/groups the app is applied as).
+2. **Repositories → Connect repository**: enter the URL (`https` or `ssh` only), pick the credential, then use **Test** to see the branches.
+3. **Applications → New application**: choose the repository, revision (`main`), the path that holds your manifests, the manifest type (plain YAML, Kustomize or Helm), the destination cluster and namespace, and the **sync identity** (the Kubernetes user/groups the app is applied as).
 4. Press **Sync**. The **Resources** tab shows the live tree and health; **Events** and **Logs** stream live.
 
 Turn on **Automated sync** later so new commits deploy without a click. See [GitOps](GitOps).
+
+## If something does not work
+
+| Symptom | First thing to try |
+|---|---|
+| `required variable … is missing a value` | One of `POSTGRES_PASSWORD`, `JWT_SECRET`, `KUBECONFIG_FILE` is empty in `.env`. |
+| `api` exits about `JWT_SECRET` | Use at least 32 random characters: `openssl rand -hex 32`. |
+| `api` cannot reach the cluster | Re-run the script with `--server` / `--tls-server-name` (step 2); inside a container `127.0.0.1` is the container itself. |
+| `already bootstrapped` | An administrator already exists; sign in instead. |
+
+More in [Troubleshooting](Troubleshooting).
 
 ## Next steps
 
