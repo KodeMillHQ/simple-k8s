@@ -17,7 +17,10 @@ import (
 	"github.com/google/uuid"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/restmapper"
 
+	"github.com/kodemillhq/simple-k8s/internal/advice"
 	"github.com/kodemillhq/simple-k8s/internal/auth"
 	"github.com/kodemillhq/simple-k8s/internal/k8s"
 	"github.com/kodemillhq/simple-k8s/internal/models"
@@ -33,140 +36,184 @@ type applyBody struct {
 
 var errHandled = errors.New("handled")
 
-func (s *Server) previewYAML(w http.ResponseWriter, r *http.Request) {
-	var body applyBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
-		return
-	}
-	s.withClusterClient(w, r, func(ctx context.Context, cluster *models.Cluster, imp k8s.Impersonation) error {
-		docs, docIndexes, err := prepareApplyDocs(body)
-		if err != nil {
-			http.Error(w, marshalErr(err), http.StatusBadRequest)
-			return errHandled
-		}
-		dc, mapper, err := s.k8s.DynamicClient(ctx, cluster.ContextName, imp)
-		if err != nil {
-			return err
-		}
-		k8s.ApplyDefaultNamespace(mapper, docs, body.DefaultNamespace)
-		u, _ := auth.UserFromContext(r.Context())
-		cid, _ := uuid.Parse(chi.URLParam(r, "clusterID"))
-		previews := k8s.PreviewApply(ctx, dc, mapper, docs)
-		for i := range previews {
-			previews[i].Index = docIndexes[i]
-		}
-		type enriched struct {
-			k8s.ApplyDocument
-			Policy policy.Decision `json:"policy"`
-		}
-		out := make([]enriched, 0, len(previews))
-		for _, p := range previews {
-			verb := "create"
-			if p.Operation == "update" {
-				verb = "update"
-			}
-			res := policy.Request{
-				Verb:          verb,
-				Resource:      kindToResource(p.Kind),
-				Namespace:     p.Namespace,
-				ClusterScoped: p.Namespace == "",
-			}
-			dec, _ := s.policy.Evaluate(ctx, u, cid, res)
-			out = append(out, enriched{ApplyDocument: p, Policy: dec})
-		}
-		writeJSON(w, map[string]any{"documents": out})
-		return nil
-	})
+// previewedDoc is the dry-run result of one document with what the rules say about it.
+type previewedDoc struct {
+	k8s.ApplyDocument
+	Policy policy.Decision `json:"policy"`
+	Advice []advice.Advice `json:"advice"`
 }
 
-func (s *Server) applyYAML(w http.ResponseWriter, r *http.Request) {
-	var body applyBody
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
-		return
+func (d previewedDoc) request() policy.Request {
+	verb := "create"
+	if d.Operation == "update" {
+		verb = "update"
 	}
-	s.withClusterClient(w, r, func(ctx context.Context, cluster *models.Cluster, imp k8s.Impersonation) error {
-		docs, docIndexes, err := prepareApplyDocs(body)
-		if err != nil {
-			http.Error(w, marshalErr(err), http.StatusBadRequest)
-			return errHandled
+	return policy.Request{Verb: verb, Resource: kindToResource(d.Kind), Namespace: d.Namespace, ClusterScoped: d.Namespace == ""}
+}
+
+// applyPlan is a manifest checked against the cluster and the rules, ready to send.
+type applyPlan struct {
+	docs    []*unstructured.Unstructured
+	indexes []int
+	dc      dynamic.Interface
+	mapper  *restmapper.DeferredDiscoveryRESTMapper
+	preview []previewedDoc
+}
+
+// planApply dry-runs the chosen documents as the user and evaluates policy and advice.
+func (s *Server) planApply(ctx context.Context, u *models.User, cluster *models.Cluster, body applyBody) (*applyPlan, error) {
+	docs, indexes, err := prepareApplyDocs(body)
+	if err != nil {
+		return nil, &applyError{http.StatusBadRequest, err}
+	}
+	user, groups, err := s.impersonate(ctx, u, cluster.ID)
+	if err != nil {
+		return nil, &applyError{http.StatusForbidden, err}
+	}
+	dc, mapper, err := s.k8s.DynamicClient(ctx, cluster.ContextName, k8s.Impersonation{Username: user, Groups: groups})
+	if err != nil {
+		return nil, err
+	}
+	k8s.ApplyDefaultNamespace(mapper, docs, body.DefaultNamespace)
+	plan := &applyPlan{docs: docs, indexes: indexes, dc: dc, mapper: mapper}
+	levels := s.policy.AdviceLevels(u)
+	for i, p := range k8s.PreviewApply(ctx, dc, mapper, docs) {
+		p.Index = indexes[i]
+		d := previewedDoc{ApplyDocument: p}
+		if d.Policy, err = s.policy.Evaluate(ctx, u, cluster.ID, d.request()); err != nil {
+			d.Policy.Allowed = false
 		}
-		dc, mapper, err := s.k8s.DynamicClient(ctx, cluster.ContextName, imp)
-		if err != nil {
-			return err
+		// Judge the object as it would be stored: an update may send only a few
+		// fields. Without that result an update cannot be judged, and it is refused anyway.
+		if p.Result != nil {
+			d.Advice = advice.Check(p.Result, levels)
+		} else if p.Operation == "create" {
+			d.Advice = advice.Check(docs[i], levels)
 		}
-		k8s.ApplyDefaultNamespace(mapper, docs, body.DefaultNamespace)
-		u, _ := auth.UserFromContext(r.Context())
-		cid, _ := uuid.Parse(chi.URLParam(r, "clusterID"))
-		previews := k8s.PreviewApply(ctx, dc, mapper, docs)
-		for i := range previews {
-			previews[i].Index = docIndexes[i]
+		plan.preview = append(plan.preview, d)
+	}
+	return plan, nil
+}
+
+// authorizeApply refuses the plan when a rule denies a document, its dry run
+// fails or a blocking check fires, and audits the refusal. It reports whether a
+// confirmation is still needed.
+func (s *Server) authorizeApply(ctx context.Context, u *models.User, cid uuid.UUID, plan *applyPlan) (needConfirm bool, err error) {
+	refuse := func(d previewedDoc, status int, reason string) error {
+		req := d.request()
+		s.auditObject(ctx, u, &cid, req.Verb, req.Resource, req.Namespace, d.Name, false, reason, false)
+		return &applyError{status, errors.New(reason)}
+	}
+	for _, d := range plan.preview { // policy first: its answer matters more than a failed dry run
+		if !d.Policy.Allowed {
+			return false, refuse(d, http.StatusForbidden, d.Policy.Reason)
 		}
-		for _, p := range previews {
-			if p.DryRunOK {
-				continue
-			}
-			msg := p.Error
+		needConfirm = needConfirm || d.Policy.RequireConfirm
+	}
+	for _, d := range plan.preview {
+		if !d.DryRunOK {
+			msg := d.Error
 			if msg == "" {
 				msg = "dry-run failed"
 			}
-			http.Error(w, marshalErr(fmt.Errorf("%s/%s: %s", p.Kind, p.Name, msg)), http.StatusConflict)
-			return errHandled
+			return false, refuse(d, http.StatusConflict, fmt.Sprintf("%s/%s: %s", d.Kind, d.Name, msg))
 		}
-		needConfirm := false
-		for _, p := range previews {
-			verb := "create"
-			if p.Operation == "update" {
-				verb = "update"
-			}
-			res := policy.Request{
-				Verb:          verb,
-				Resource:      kindToResource(p.Kind),
-				Namespace:     p.Namespace,
-				ClusterScoped: p.Namespace == "",
-			}
-			dec, _ := s.policy.Evaluate(ctx, u, cid, res)
-			if !dec.Allowed {
-				s.audit(ctx, u, &cid, verb, res.Resource, res.Namespace, false, dec.Reason, false)
-				http.Error(w, marshalErr(fmt.Errorf("%s", dec.Reason)), http.StatusForbidden)
-				return errHandled
-			}
-			if dec.RequireConfirm {
-				needConfirm = true
-			}
+		if a, blocked := advice.Blocked(d.Advice); blocked {
+			return false, refuse(d, http.StatusForbidden, fmt.Sprintf("%s/%s is blocked by a manifest check. %s %s", d.Kind, d.Name, a.Message, a.Fix))
 		}
-		if needConfirm && body.ConfirmationToken == "" {
-			token, err := s.storeYAMLConfirmation(ctx, u.ID, cid, body)
-			if err != nil {
-				http.Error(w, `{"error":"confirmation"}`, http.StatusInternalServerError)
-				return errHandled
-			}
-			writeJSON(w, map[string]any{
-				"require_confirm":    true,
-				"confirmation_token": token,
-				"expires_in_seconds": 300,
-				"confirmation_msg":   "Policy requires confirmation before applying this manifest",
-			})
-			return nil
+	}
+	return needConfirm, nil
+}
+
+// runApply sends the documents and audits each one.
+func (s *Server) runApply(ctx context.Context, u *models.User, cid uuid.UUID, plan *applyPlan) []k8s.ApplyDocument {
+	results := k8s.ApplyDocuments(ctx, plan.dc, plan.mapper, plan.docs)
+	for i, res := range results {
+		results[i].Index = plan.indexes[i]
+		s.auditObject(ctx, u, &cid, res.Operation, kindToResource(res.Kind), res.Namespace, res.Name, res.Error == "", res.Error, false)
+	}
+	return results
+}
+
+// applyError carries the HTTP status a refused or invalid apply should answer with.
+type applyError struct {
+	status int
+	err    error
+}
+
+func (e *applyError) Error() string { return e.err.Error() }
+
+func writeApplyError(w http.ResponseWriter, err error) {
+	status := http.StatusBadGateway
+	var ae *applyError
+	if errors.As(err, &ae) {
+		status = ae.status
+	}
+	http.Error(w, marshalErr(err), status)
+}
+
+// readApply decodes the request and builds the plan; it has answered when ok is false.
+func (s *Server) readApply(w http.ResponseWriter, r *http.Request) (body applyBody, u *models.User, cluster *models.Cluster, plan *applyPlan, ok bool) {
+	u, _ = auth.UserFromContext(r.Context())
+	cid, err := uuid.Parse(chi.URLParam(r, "clusterID"))
+	if err != nil {
+		jsonErr(w, http.StatusBadRequest, "invalid id")
+		return
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		jsonErr(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	if cluster, err = s.clusterByID(r.Context(), cid); err != nil {
+		jsonErr(w, http.StatusNotFound, "not found")
+		return
+	}
+	if plan, err = s.planApply(r.Context(), u, cluster, body); err != nil {
+		writeApplyError(w, err)
+		return
+	}
+	return body, u, cluster, plan, true
+}
+
+func (s *Server) previewYAML(w http.ResponseWriter, r *http.Request) {
+	if _, _, _, plan, ok := s.readApply(w, r); ok {
+		writeJSON(w, map[string]any{"documents": plan.preview})
+	}
+}
+
+func (s *Server) applyYAML(w http.ResponseWriter, r *http.Request) {
+	body, u, cluster, plan, ok := s.readApply(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	needConfirm, err := s.authorizeApply(ctx, u, cluster.ID, plan)
+	if err != nil {
+		writeApplyError(w, err)
+		return
+	}
+	if needConfirm && body.ConfirmationToken == "" {
+		token, err := s.storeYAMLConfirmation(ctx, u.ID, cluster.ID, body)
+		if err != nil {
+			jsonErr(w, http.StatusInternalServerError, "confirmation")
+			return
 		}
-		if needConfirm {
-			if err := s.consumeYAMLConfirmation(ctx, u.ID, cid, body.ConfirmationToken, body); err != nil {
-				http.Error(w, marshalErr(err), http.StatusBadRequest)
-				return errHandled
-			}
+		writeJSON(w, map[string]any{
+			"require_confirm":    true,
+			"confirmation_token": token,
+			"expires_in_seconds": 300,
+			"confirmation_msg":   "Policy requires confirmation before applying this manifest",
+		})
+		return
+	}
+	if needConfirm {
+		if err := s.consumeYAMLConfirmation(ctx, u.ID, cluster.ID, body.ConfirmationToken, body); err != nil {
+			s.audit(ctx, u, &cluster.ID, "confirm", "confirmation", "", false, err.Error(), false)
+			http.Error(w, marshalErr(err), http.StatusBadRequest)
+			return
 		}
-		results := k8s.ApplyDocuments(ctx, dc, mapper, docs)
-		for i := range results {
-			results[i].Index = docIndexes[i]
-		}
-		for _, res := range results {
-			allowed := res.Error == ""
-			s.audit(ctx, u, &cid, res.Operation, kindToResource(res.Kind), res.Namespace, allowed, res.Error, false)
-		}
-		writeJSON(w, map[string]any{"documents": results})
-		return nil
-	})
+	}
+	writeJSON(w, map[string]any{"documents": s.runApply(ctx, u, cluster.ID, plan)})
 }
 
 func (s *Server) getObjectYAML(w http.ResponseWriter, r *http.Request) {
@@ -242,7 +289,9 @@ func (s *Server) consumeYAMLConfirmation(ctx context.Context, userID, clusterID 
 	if saved.YAML != want.YAML || saved.DefaultNamespace != want.DefaultNamespace || !reflect.DeepEqual(saved.Indexes, want.Indexes) {
 		return fmt.Errorf("manifest changed since confirmation was issued")
 	}
-	s.confirms.Delete(token)
+	if _, ok := s.confirms.Take(token); !ok { // another request was faster
+		return fmt.Errorf("invalid or expired confirmation")
+	}
 	return nil
 }
 

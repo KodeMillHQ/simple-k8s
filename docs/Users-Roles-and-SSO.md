@@ -47,7 +47,7 @@ Built-in roles cannot be deleted. Create your own under **Access → Roles**: pi
 | `users:manage` | Manage dashboard users, roles and tokens | admin |
 | `audit:read` | View audit logs | admin |
 | `policies:manage` | Manage safety policies | admin |
-| `deployments` | statefulsets | daemonsets |
+| `changes:approve` | Approve or reject changes other people ask for | admin |
 
 ### Escalation guards
 

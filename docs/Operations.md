@@ -48,7 +48,7 @@ docker compose up -d --build            # or: docker compose pull && docker comp
 ```
 
 - Database migrations run automatically on start.
-- The custom resource definitions are upgraded in place unless `INSTALL_CRDS=false`; in that case apply the new definitions yourself.
+- The custom resource definitions are upgraded in place unless `INSTALL_CRDS=false`; in that case apply the new definitions yourself **before** upgrading, or the API will not start. The approvals feature added `changerequests.k8seditor.io`.
 - Releases publish versioned images — see [Releasing](Releasing). Pin `TAG` in `.env` to a version for repeatable deployments.
 
 ## Backups
@@ -56,7 +56,7 @@ docker compose up -d --build            # or: docker compose pull && docker comp
 | What | Where | How |
 |---|---|---|
 | Audit log | `db` volume | `docker compose exec db pg_dump -U k8seditor k8seditor > audit.sql` |
-| Users, roles, repositories, applications, clusters, mappings, policies | home cluster (`k8seditor.io` resources) | `kubectl get editorusers,editorroles,editortokens,editorclusters,clusterbindings,safetypolicies,editorcredentials,repositories,applications -o yaml > state.yaml` |
+| Users, roles, repositories, applications, clusters, mappings, policies | home cluster (`k8seditor.io` resources) | `kubectl get editorusers,editorroles,editortokens,editorclusters,clusterbindings,safetypolicies,editorcredentials,repositories,applications,changerequests -o yaml > state.yaml` |
 | Password hashes, repository credentials, webhook secrets, UI-added cluster credentials | Secrets in the editor namespace | `kubectl -n k8s-editor get secrets -o yaml` — **sensitive**, store encrypted |
 
 Restore by re-applying the YAML to the home cluster (and `psql` for the audit log). **Deleting the CRDs deletes everything stored in them.**

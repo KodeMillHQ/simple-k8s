@@ -2,7 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import Drawer from './Drawer'
-import { runMutate } from '../lib/mutate'
+import ActionDrawer from './ActionDrawer'
+import Findings, { type Finding } from './Findings'
+import { podStatusBadge } from '../lib/ui'
 
 type PodDetail = {
   namespace: string
@@ -21,6 +23,7 @@ type PodDetail = {
   init_containers: { name: string; image: string; ready: boolean; restart_count: number; state: string; last_termination?: string }[]
   conditions: { type: string; status: string; reason: string; message: string }[]
   events: { type: string; reason: string; message: string; count: number; last_seen: string }[]
+  findings: Finding[]
 }
 
 type Tab = 'overview' | 'containers' | 'logs' | 'events'
@@ -88,7 +91,6 @@ export default function PodDetailPanel({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [tab, setTab] = useState<Tab>('overview')
-  const [confirmName, setConfirmName] = useState('')
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [logContainer, setLogContainer] = useState('')
   const [previousLogs, setPreviousLogs] = useState(false)
@@ -114,7 +116,6 @@ export default function PodDetailPanel({
     setLoadError('')
     setPod(null)
     setTab('overview')
-    setConfirmName('')
     api<PodDetail>(
       `/api/v1/clusters/${clusterId}/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(name)}`,
     )
@@ -126,9 +127,10 @@ export default function PodDetailPanel({
           conditions: raw.conditions ?? [],
           events: raw.events ?? [],
           labels: raw.labels ?? {},
+          findings: raw.findings ?? [],
         })
       })
-      .catch((e) => setLoadError(e instanceof Error ? e.message : 'Failed to load pod'))
+      .catch((e) => setLoadError(explain(e)))
       .finally(() => setLoading(false))
   }, [clusterId, namespace, name])
 
@@ -172,7 +174,7 @@ export default function PodDetailPanel({
         <div>
           <h2 className="mono">{pod.name}</h2>
           <p className="subtitle" style={{ margin: '0.25rem 0 0', fontSize: '0.78rem' }}>
-            {pod.namespace} · {pod.status}
+            {pod.namespace} · <span className={podStatusBadge(pod.status)}>{pod.status}</span>
           </p>
         </div>
         <button type="button" className="btn btn--ghost" onClick={onClose}>
@@ -195,6 +197,8 @@ export default function PodDetailPanel({
 
       <div className="detail-body">
         {tab === 'overview' && (
+          <>
+          <Findings items={pod.findings} namespace={pod.namespace} />
           <dl className="dl-grid">
             <dt>Ready</dt>
             <dd>{pod.ready}</dd>
@@ -219,6 +223,7 @@ export default function PodDetailPanel({
               </>
             )}
           </dl>
+          </>
         )}
         {tab === 'containers' && (
           <table className="data">
@@ -515,33 +520,16 @@ export default function PodDetailPanel({
         </Drawer>
       )}
       {deleteOpen && (
-        <Drawer title="Delete pod" onClose={() => setDeleteOpen(false)}>
-          <p>Type the pod name to confirm. Deletion still needs a policy check before it can run.</p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              runMutate(clusterId, { verb: 'delete', resource: 'pods', namespace, kind: 'Pod', name: pod.name })
-                .then(() => onClose())
-                .catch((err) => setLogError(err instanceof Error ? err.message : 'Delete failed'))
-            }}
-          >
-            <label>
-              Pod name
-              <input
-                value={confirmName}
-                onChange={(e) => setConfirmName(e.target.value)}
-                placeholder={pod.name}
-                aria-label="Confirm pod name"
-              />
-            </label>
-            {logError && <p className="error">{logError}</p>}
-            <div className="drawer-actions">
-              <button type="submit" className="btn btn--danger" disabled={confirmName !== pod.name}>
-                Delete
-              </button>
-            </div>
-          </form>
-        </Drawer>
+        <ActionDrawer
+          clusterId={clusterId}
+          title="Delete pod"
+          confirmLabel="Delete"
+          doneMessage={`Deleting ${pod.name}`}
+          typeName
+          action={{ verb: 'delete', resource: 'pods', namespace, kind: 'Pod', name: pod.name }}
+          onClose={() => setDeleteOpen(false)}
+          onDone={onClose}
+        />
       )}
     </PodSheet>
   )

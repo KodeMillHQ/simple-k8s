@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/kodemillhq/simple-k8s/internal/advice"
 	"github.com/kodemillhq/simple-k8s/internal/kstore"
 	"github.com/kodemillhq/simple-k8s/internal/models"
 )
@@ -123,16 +124,35 @@ func (e *Engine) K8sIdentity(ctx context.Context, user *models.User, clusterID u
 	return b.K8sUsername, append([]string(nil), b.K8sGroups...), nil
 }
 
+// AdviceLevels merges the manifest-check levels of every active policy that
+// applies to the user. The strictest wins; checks nobody mentions are left out.
+func (e *Engine) AdviceLevels(user *models.User) map[string]string {
+	strictness := map[string]int{advice.Off: 1, advice.Warn: 2, advice.Block: 3}
+	out := map[string]string{}
+	for _, p := range e.policiesFor(user) {
+		for rule, level := range p.Advice {
+			if strictness[level] > strictness[out[rule]] {
+				out[rule] = level
+			}
+		}
+	}
+	return out
+}
+
+func (e *Engine) policiesFor(user *models.User) []models.PolicySpec {
+	var out []models.PolicySpec
+	for _, p := range e.st.Policies.List() {
+		if p.Spec.IsActive && (len(p.Spec.AppliesToRoles) == 0 || overlap(p.Spec.AppliesToRoles, user.Roles)) {
+			out = append(out, p.Spec)
+		}
+	}
+	return out
+}
+
 func (e *Engine) rulesForUser(_ context.Context, user *models.User) ([]models.SafetyRule, error) {
 	var all []models.SafetyRule
-	for _, p := range e.st.Policies.List() {
-		if !p.Spec.IsActive {
-			continue
-		}
-		if len(p.Spec.AppliesToRoles) > 0 && !overlap(p.Spec.AppliesToRoles, user.Roles) {
-			continue
-		}
-		all = append(all, p.Spec.Rules...)
+	for _, p := range e.policiesFor(user) {
+		all = append(all, p.Rules...)
 	}
 	return all, nil
 }

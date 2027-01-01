@@ -44,7 +44,8 @@ var (
 	KCreds    = Kind{"editorcredentials", "editorcredential", "EditorCredential"}
 	KRepos    = Kind{"repositories", "repository", "Repository"}
 	KApps     = Kind{"applications", "application", "Application"}
-	allKinds  = []Kind{KUsers, KRoles, KTokens, KClusters, KBindings, KPolicies, KCreds, KRepos, KApps}
+	KChanges  = Kind{"changerequests", "changerequest", "ChangeRequest"}
+	allKinds  = []Kind{KUsers, KRoles, KTokens, KClusters, KBindings, KPolicies, KCreds, KRepos, KApps, KChanges}
 )
 
 func (k Kind) GVR() schema.GroupVersionResource {
@@ -67,6 +68,7 @@ type Store struct {
 	Creds    *Repo[models.CredentialSpec]
 	Repos    *Repo[models.RepoSpec]
 	Apps     *Repo[models.AppSpec]
+	Changes  *Repo[models.ChangeRequestSpec]
 }
 
 // New builds a store over the home cluster. It does not touch the cluster
@@ -94,6 +96,7 @@ func NewWithClients(dyn dynamic.Interface, core kubernetes.Interface, namespace 
 	s.Creds = newRepo[models.CredentialSpec](s, KCreds)
 	s.Repos = newRepo[models.RepoSpec](s, KRepos)
 	s.Apps = newRepo[models.AppSpec](s, KApps)
+	s.Changes = newRepo[models.ChangeRequestSpec](s, KChanges)
 	return s
 }
 
@@ -294,6 +297,8 @@ type Item[T any] struct {
 	Spec      T
 	Status    json.RawMessage
 	CreatedAt time.Time
+	// ResourceVersion is for optimistic locking, see SetStatusAt.
+	ResourceVersion string
 }
 
 func (i Item[T]) ID() uuid.UUID {
@@ -311,7 +316,7 @@ func newRepo[T any](s *Store, k Kind) *Repo[T] { return &Repo[T]{s: s, kind: k} 
 func (r *Repo[T]) informer() cache.SharedIndexInformer { return r.s.inf[r.kind.Plural] }
 
 func (r *Repo[T]) decode(u *unstructured.Unstructured) Item[T] {
-	it := Item[T]{Name: u.GetName(), UID: string(u.GetUID()), CreatedAt: u.GetCreationTimestamp().Time}
+	it := Item[T]{Name: u.GetName(), UID: string(u.GetUID()), ResourceVersion: u.GetResourceVersion(), CreatedAt: u.GetCreationTimestamp().Time}
 	if raw, err := json.Marshal(u.Object["spec"]); err == nil {
 		_ = json.Unmarshal(raw, &it.Spec)
 	}
@@ -412,11 +417,21 @@ func (r *Repo[T]) Update(ctx context.Context, name string, spec T) (Item[T], err
 }
 
 func (r *Repo[T]) SetStatus(ctx context.Context, name string, status any) error {
+	return r.SetStatusAt(ctx, name, "", status)
+}
+
+// SetStatusAt is SetStatus that fails with a conflict when the object is no
+// longer at resourceVersion. An empty version skips that check.
+func (r *Repo[T]) SetStatusAt(ctx context.Context, name, resourceVersion string, status any) error {
 	m, err := toMap(status)
 	if err != nil {
 		return err
 	}
-	patch, _ := json.Marshal([]map[string]any{{"op": "add", "path": "/status", "value": m}})
+	ops := []map[string]any{{"op": "add", "path": "/status", "value": m}}
+	if resourceVersion != "" {
+		ops = append(ops, map[string]any{"op": "add", "path": "/metadata/resourceVersion", "value": resourceVersion})
+	}
+	patch, _ := json.Marshal(ops)
 	out, err := r.s.dyn.Resource(r.kind.GVR()).Patch(ctx, name, types.JSONPatchType, patch, metav1.PatchOptions{FieldManager: "k8s-editor"}, "status")
 	if err != nil {
 		return err
@@ -438,3 +453,4 @@ func (r *Repo[T]) Delete(ctx context.Context, name string) error {
 
 func IsAlreadyExists(err error) bool { return apierrors.IsAlreadyExists(err) }
 func IsNotFound(err error) bool      { return apierrors.IsNotFound(err) }
+func IsConflict(err error) bool      { return apierrors.IsConflict(err) }

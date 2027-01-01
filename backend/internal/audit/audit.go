@@ -24,6 +24,7 @@ type Entry struct {
 	Action      string
 	Resource    string
 	Namespace   string
+	Name        string // object name, when the action targets one object
 	Allowed     bool
 	Reason      string
 	DryRun      bool
@@ -35,9 +36,9 @@ func (l *Logger) Log(ctx context.Context, e Entry) {
 		return
 	}
 	_, err := l.pool.Exec(context.WithoutCancel(ctx), `
-		INSERT INTO audit_logs (user_id, user_email, cluster_id, cluster_name, actor, action, resource, namespace, dry_run, allowed, deny_reason)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-		e.UserID, e.UserEmail, e.ClusterID, e.ClusterName, e.Actor, e.Action, e.Resource, e.Namespace, e.DryRun, e.Allowed, e.Reason)
+		INSERT INTO audit_logs (user_id, user_email, cluster_id, cluster_name, actor, action, resource, namespace, object_name, dry_run, allowed, deny_reason)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+		e.UserID, e.UserEmail, e.ClusterID, e.ClusterName, e.Actor, e.Action, e.Resource, e.Namespace, e.Name, e.DryRun, e.Allowed, e.Reason)
 	if err != nil {
 		log.Printf("AUDIT WRITE FAILED (%s %s by %s): %v", e.Action, e.Resource, e.Actor, err)
 	}
@@ -45,7 +46,7 @@ func (l *Logger) Log(ctx context.Context, e Entry) {
 
 func (l *Logger) List(ctx context.Context, limit int) ([]models.AuditLog, error) {
 	rows, err := l.pool.Query(ctx, `
-		SELECT id, user_id, user_email, cluster_id, cluster_name, actor, action, resource, namespace, dry_run, allowed, deny_reason, created_at
+		SELECT id, user_id, user_email, cluster_id, cluster_name, actor, action, resource, namespace, object_name, dry_run, allowed, deny_reason, created_at
 		FROM audit_logs ORDER BY created_at DESC LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -55,7 +56,7 @@ func (l *Logger) List(ctx context.Context, limit int) ([]models.AuditLog, error)
 	for rows.Next() {
 		var a models.AuditLog
 		if err := rows.Scan(&a.ID, &a.UserID, &a.UserEmail, &a.ClusterID, &a.ClusterName, &a.Actor, &a.Action, &a.Resource,
-			&a.Namespace, &a.DryRun, &a.Allowed, &a.DenyReason, &a.CreatedAt); err != nil {
+			&a.Namespace, &a.Name, &a.DryRun, &a.Allowed, &a.DenyReason, &a.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

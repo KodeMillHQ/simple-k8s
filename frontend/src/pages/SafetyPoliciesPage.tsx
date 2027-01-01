@@ -23,7 +23,10 @@ type SafetyPolicy = {
   applies_to_roles: string[]
   applies_to_role_names: string[]
   is_active: boolean
+  advice: Record<string, string>
 }
+
+type AdviceRule = { code: string; title: string; description: string }
 
 const defaultRules = `[
   {
@@ -44,6 +47,8 @@ export default function SafetyPoliciesPage() {
   const [rulesJSON, setRulesJSON] = useState(defaultRules)
   const [roleIds, setRoleIds] = useState<string[]>([])
   const [isActive, setIsActive] = useState(true)
+  const [adviceRules, setAdviceRules] = useState<AdviceRule[]>([])
+  const [advice, setAdvice] = useState<Record<string, string>>({})
   const { resolvedTheme } = useShell()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -55,6 +60,7 @@ export default function SafetyPoliciesPage() {
   useEffect(() => {
     load()
     api<DashboardRole[]>('/api/v1/admin/dashboard-roles').then(setRoles).catch(() => [])
+    api<AdviceRule[]>('/api/v1/admin/advice-rules').then(setAdviceRules).catch(() => [])
   }, [])
 
   function selectPolicy(p: SafetyPolicy) {
@@ -64,6 +70,7 @@ export default function SafetyPoliciesPage() {
     setRulesJSON(JSON.stringify(p.rules, null, 2))
     setRoleIds(p.applies_to_roles)
     setIsActive(p.is_active)
+    setAdvice(p.advice ?? {})
     setError('')
     setMessage('')
   }
@@ -75,6 +82,7 @@ export default function SafetyPoliciesPage() {
     setRulesJSON(defaultRules)
     setRoleIds([])
     setIsActive(true)
+    setAdvice({})
     setError('')
     setMessage('')
   }
@@ -106,6 +114,7 @@ export default function SafetyPoliciesPage() {
       rules,
       applies_to_roles: roleIds,
       is_active: isActive,
+      advice,
     }
     try {
       if (selectedId === 'new') {
@@ -195,6 +204,34 @@ export default function SafetyPoliciesPage() {
                 <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
                 Active
               </label>
+              <fieldset>
+                <legend>Manifest checks</legend>
+                <p className="muted">What Apply says about a manifest. When several policies apply to a person, the strictest wins.</p>
+                {adviceRules.map((rule) => (
+                  <label key={rule.code} className="check-level">
+                    <span>
+                      <strong>{rule.title}</strong>
+                      <span className="muted">{rule.description}</span>
+                    </span>
+                    <select
+                      value={advice[rule.code] ?? ''}
+                      onChange={(e) =>
+                        setAdvice((cur) => {
+                          const next = { ...cur }
+                          if (e.target.value) next[rule.code] = e.target.value
+                          else delete next[rule.code]
+                          return next
+                        })
+                      }
+                    >
+                      <option value="">Default (warn)</option>
+                      <option value="off">Off</option>
+                      <option value="warn">Warn</option>
+                      <option value="block">Block</option>
+                    </select>
+                  </label>
+                ))}
+              </fieldset>
               <label>
                 Rules (JSON)
                 <Editor

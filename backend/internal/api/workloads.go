@@ -24,9 +24,13 @@ import (
 	"k8s.io/client-go/kubernetes"
 
 	"github.com/kodemillhq/simple-k8s/internal/auth"
+	"github.com/kodemillhq/simple-k8s/internal/diagnose"
 	"github.com/kodemillhq/simple-k8s/internal/k8s"
 	"github.com/kodemillhq/simple-k8s/internal/models"
 )
+
+// maxExplainedProblems limits how many pods get their events read for one workload.
+const maxExplainedProblems = 5
 
 func metav1ListOpts() metav1.ListOptions {
 	return metav1.ListOptions{}
@@ -190,6 +194,15 @@ type WorkloadDetail struct {
 	Events              []PodEvent          `json:"events"`
 	Related             []RelatedObject     `json:"related"`
 	Rollout             *RolloutView        `json:"rollout,omitempty"`
+	Findings            []WorkloadFinding   `json:"findings"`
+	ManagedBy           *managedApp         `json:"managed_by,omitempty"`
+}
+
+// WorkloadFinding is a pod problem, with how many of the workload's pods share it.
+type WorkloadFinding struct {
+	diagnose.Finding
+	Pods int    `json:"pods"`
+	Pod  string `json:"pod"`
 }
 
 type RelatedObject struct {
@@ -287,6 +300,7 @@ func (s *Server) getWorkload(w http.ResponseWriter, r *http.Request) {
 				for _, p := range podList.Items {
 					detail.Pods = append(detail.Pods, podRefFromPod(p))
 				}
+				detail.Findings = workloadFindings(ctx, cs, ns, podList.Items)
 			}
 		}
 		evList, err := cs.CoreV1().Events(ns).List(ctx, metav1.ListOptions{
@@ -309,11 +323,52 @@ func (s *Server) getWorkload(w http.ResponseWriter, r *http.Request) {
 		if dc, _, err := s.k8s.DynamicClient(ctx, cluster.ContextName, imp); err == nil {
 			detail.Related = appendHTTPRoutes(ctx, dc, ns, detail.Related)
 		}
+		var meta metav1.ObjectMeta
+		switch {
+		case deploy != nil:
+			meta = deploy.ObjectMeta
+		case set != nil:
+			meta = set.ObjectMeta
+		case daemon != nil:
+			meta = daemon.ObjectMeta
+		}
+		if app, ok := s.managingApp(meta); ok {
+			detail.ManagedBy = &app
+		}
 		detail.Rollout = workloadRollout(ctx, cs, deploy, set, daemon, detail.Pods)
 		normalizeWorkloadDetail(&detail)
 		writeJSON(w, detail)
 		return nil
 	})
+}
+
+// workloadFindings explains the pods of one workload, each distinct problem once.
+func workloadFindings(ctx context.Context, cs kubernetes.Interface, ns string, pods []corev1.Pod) []WorkloadFinding {
+	out := []WorkloadFinding{}
+	index := map[string]int{}
+	now := time.Now()
+	for i := range pods {
+		p := &pods[i]
+		if len(diagnose.Pod(p, nil, now)) == 0 {
+			continue // healthy: do not spend a request on its events
+		}
+		var events []corev1.Event
+		if len(out) < maxExplainedProblems {
+			if list, err := cs.CoreV1().Events(ns).List(ctx, metav1.ListOptions{FieldSelector: "involvedObject.kind=Pod,involvedObject.name=" + p.Name}); err == nil {
+				events = list.Items
+			}
+		}
+		for _, f := range diagnose.Pod(p, events, now) {
+			key := f.Code + "/" + f.Container
+			if at, seen := index[key]; seen {
+				out[at].Pods++
+				continue
+			}
+			index[key] = len(out)
+			out = append(out, WorkloadFinding{Finding: f, Pods: 1, Pod: p.Name})
+		}
+	}
+	return out
 }
 
 func deploymentToDetail(d appsv1.Deployment) WorkloadDetail {
@@ -418,7 +473,7 @@ func podRefFromPod(p corev1.Pod) WorkloadPodRef {
 	}
 	return WorkloadPodRef{
 		Name:    p.Name,
-		Phase:   string(p.Status.Phase),
+		Phase:   diagnose.PodStatus(&p),
 		Ready:   fmt.Sprintf("%d/%d", ready, total),
 		Node:    p.Spec.NodeName,
 		Waiting: podWaiting(p),
@@ -473,6 +528,9 @@ func normalizeWorkloadDetail(d *WorkloadDetail) {
 	}
 	if d.Events == nil {
 		d.Events = []PodEvent{}
+	}
+	if d.Findings == nil {
+		d.Findings = []WorkloadFinding{}
 	}
 	if d.Related == nil {
 		d.Related = []RelatedObject{}
@@ -798,8 +856,8 @@ func attachServiceEndpoints(ctx context.Context, cs kubernetes.Interface, ns str
 		if related[i].Kind != "Service" {
 			continue
 		}
-		ready, pods, ok := serviceReadyEndpoints(ctx, cs, ns, related[i].Name)
-		if !ok {
+		ready, pods, err := serviceReadyEndpoints(ctx, cs, ns, related[i].Name)
+		if err != nil {
 			continue
 		}
 		related[i].ReadyEndpoints = &ready
@@ -808,15 +866,19 @@ func attachServiceEndpoints(ctx context.Context, cs kubernetes.Interface, ns str
 	return related
 }
 
-func serviceReadyEndpoints(ctx context.Context, cs kubernetes.Interface, ns, name string) (int, []string, bool) {
+func serviceReadyEndpoints(ctx context.Context, cs kubernetes.Interface, ns, name string) (int, []string, error) {
 	selector := labels.Set{"kubernetes.io/service-name": name}.AsSelector().String()
-	if slices, err := cs.DiscoveryV1().EndpointSlices(ns).List(ctx, metav1.ListOptions{LabelSelector: selector}); err == nil && len(slices.Items) > 0 {
+	slices, slicesErr := cs.DiscoveryV1().EndpointSlices(ns).List(ctx, metav1.ListOptions{LabelSelector: selector})
+	if slicesErr == nil && len(slices.Items) > 0 {
 		ready, pods := readyFromSlices(slices.Items)
-		return ready, pods, true
+		return ready, pods, nil
 	}
 	ep, err := cs.CoreV1().Endpoints(ns).Get(ctx, name, metav1.GetOptions{})
 	if err != nil {
-		return 0, nil, false
+		if slicesErr != nil {
+			err = slicesErr
+		}
+		return 0, nil, err
 	}
 	ready := 0
 	seen := map[string]bool{}
@@ -833,7 +895,7 @@ func serviceReadyEndpoints(ctx context.Context, cs kubernetes.Interface, ns, nam
 			ready++
 		}
 	}
-	return ready, pods, true
+	return ready, pods, nil
 }
 
 func readyFromSlices(items []discoveryv1.EndpointSlice) (int, []string) {
@@ -1050,7 +1112,7 @@ func (s *Server) getNode(w http.ResponseWriter, r *http.Request) {
 			detail.Pods = append(detail.Pods, nodePod{
 				Namespace: p.Namespace,
 				Name:      p.Name,
-				Phase:     string(p.Status.Phase),
+				Phase:     diagnose.PodStatus(&p),
 				Ready:     fmt.Sprintf("%d/%d", ready, total),
 				Age:       age(p.CreationTimestamp),
 			})

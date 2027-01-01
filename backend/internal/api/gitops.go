@@ -586,7 +586,7 @@ func (s *Server) authorizeOps(ctx context.Context, u *models.User, clusterID uui
 				if err != nil {
 					reason = err.Error()
 				}
-				s.audit(ctx, u, &clusterID, op.Verb, op.Resource+"/"+op.Name, op.Namespace, false, reason, false)
+				s.auditObject(ctx, u, &clusterID, op.Verb, op.Resource, op.Namespace, op.Name, false, reason, false)
 				return fmt.Errorf("blocked by policy: %s %s/%s: %s", op.Verb, op.Kind, op.Name, reason)
 			}
 			if dec.RequireConfirm {

@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/kodemillhq/simple-k8s/internal/auth"
+	"github.com/kodemillhq/simple-k8s/internal/diagnose"
 	"github.com/kodemillhq/simple-k8s/internal/k8s"
 	"github.com/kodemillhq/simple-k8s/internal/models"
 )
@@ -64,6 +65,7 @@ type PodDetail struct {
 	InitContainers []PodContainerStatus `json:"init_containers"`
 	Conditions     []PodCondition       `json:"conditions"`
 	Events         []PodEvent           `json:"events"`
+	Findings       []diagnose.Finding   `json:"findings"`
 }
 
 func (s *Server) clusterScope(w http.ResponseWriter, r *http.Request) {
@@ -147,6 +149,7 @@ func (s *Server) getPod(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		detail := podToDetail(*p)
+		var events []corev1.Event
 		evList, err := cs.CoreV1().Events(ns).List(ctx, metav1.ListOptions{
 			FieldSelector: fmt.Sprintf("involvedObject.name=%s,involvedObject.kind=Pod", name),
 		})
@@ -161,7 +164,9 @@ func (s *Server) getPod(w http.ResponseWriter, r *http.Request) {
 					LastSeen:  formatTime(e.LastTimestamp),
 				})
 			}
+			events = evList.Items
 		}
+		detail.Findings = diagnose.Pod(p, events, time.Now())
 		normalizePodDetail(&detail)
 		writeJSON(w, detail)
 		return nil
@@ -180,6 +185,9 @@ func normalizePodDetail(d *PodDetail) {
 	}
 	if d.Events == nil {
 		d.Events = []PodEvent{}
+	}
+	if d.Findings == nil {
+		d.Findings = []diagnose.Finding{}
 	}
 }
 
@@ -200,7 +208,7 @@ func podToSummary(p corev1.Pod) PodSummary {
 	return PodSummary{
 		Namespace: p.Namespace,
 		Name:      p.Name,
-		Status:    string(p.Status.Phase),
+		Status:    diagnose.PodStatus(&p),
 		Ready:     fmt.Sprintf("%d/%d", ready, total),
 		Restarts:  restarts,
 		Node:      p.Spec.NodeName,

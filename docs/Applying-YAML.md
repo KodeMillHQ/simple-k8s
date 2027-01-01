@@ -6,10 +6,12 @@
 
 1. Write or paste YAML (multiple documents separated by `---` are fine). Press **Ctrl+Space** for completion.
 2. Choose the **default namespace** for documents that do not set one.
-3. **Preview** (Ctrl+Enter) runs a server-side **dry run** and shows, per document, whether it will *create* or *update*, a diff, and the policy decision.
+3. **Preview** (Ctrl+Enter) runs a server-side **dry run** and shows, per document, whether it will *create* or *update*, a diff, the policy decision, and advice about common mistakes (missing limits, no readiness check, `:latest`, privileged containers, a single replica).
 4. Tick the documents to send and press **Apply**. If a rule requires confirmation, type `APPLY` when asked.
 
-A document that fails its dry run, or is blocked by policy, stops the apply — nothing is partly applied by surprise. Everything is audited.
+A document that fails its dry run, or is blocked by policy or by a [manifest check](Safety-and-Guardrails#5-manifest-checks), stops the apply — nothing is partly applied by surprise. Everything is audited.
+
+Blocked, or not sure? **Ask for approval** sends the same file to someone who may approve it. See [Approvals](Safety-and-Guardrails#6-approvals).
 
 ## Open from cluster
 

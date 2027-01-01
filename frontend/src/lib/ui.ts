@@ -7,14 +7,15 @@ export function envBadgeForName(name: string) {
 
 export function workloadStatusBadge(status: string) {
   const s = status.toLowerCase()
-  if (s === 'healthy' || s === 'running' || s === 'succeeded') return 'badge badge--running'
+  if (s === 'healthy' || s === 'ready' || s === 'running' || s === 'succeeded') return 'badge badge--running'
   if (s === 'progressing' || s === 'pending') return 'badge badge--pending'
   return 'badge badge--failed'
 }
 
+/** Status words come from the server and match kubectl, e.g. CrashLoopBackOff or Init:0/1. */
 export function podStatusBadge(status: string) {
   const s = status.toLowerCase()
-  if (s === 'running' || s === 'succeeded') return 'badge badge--running'
-  if (s === 'pending') return 'badge badge--pending'
+  if (['running', 'succeeded', 'completed'].includes(s)) return 'badge badge--running'
+  if (['pending', 'containercreating', 'podinitializing', 'terminating'].includes(s) || /^init:\d+\/\d+$/.test(s)) return 'badge badge--pending'
   return 'badge badge--failed'
 }

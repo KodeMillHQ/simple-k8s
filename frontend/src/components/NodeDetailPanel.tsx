@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
+import { useAuth } from '../auth'
+import ActionDrawer from './ActionDrawer'
+import { podStatusBadge } from '../lib/ui'
 
 type NodeDetail = {
   name: string
@@ -49,11 +52,16 @@ export default function NodeDetailPanel({
   clusterId,
   name,
   onClose,
+  onChanged,
 }: {
   clusterId: string
   name: string
   onClose: () => void
+  onChanged?: () => void
 }) {
+  const { can } = useAuth()
+  const [cordonOpen, setCordonOpen] = useState(false)
+  const [round, setRound] = useState(0)
   const [node, setNode] = useState<NodeDetail | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -77,15 +85,15 @@ export default function NodeDetailPanel({
       )
       .catch((err) => setError(explain(err)))
       .finally(() => setLoading(false))
-  }, [clusterId, name])
+  }, [clusterId, name, round])
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !cordonOpen) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  }, [onClose, cordonOpen])
 
   if (loading) {
     return (
@@ -234,7 +242,7 @@ export default function NodeDetailPanel({
                   <th>Namespace</th>
                   <th>Name</th>
                   <th>Ready</th>
-                  <th>Phase</th>
+                  <th>Status</th>
                   <th>Age</th>
                 </tr>
               </thead>
@@ -246,7 +254,7 @@ export default function NodeDetailPanel({
                       <Link to={`/pods/${encodeURIComponent(pod.namespace)}/${encodeURIComponent(pod.name)}`}>{pod.name}</Link>
                     </td>
                     <td>{pod.ready}</td>
-                    <td>{pod.phase}</td>
+                    <td><span className={podStatusBadge(pod.phase)}>{pod.phase}</span></td>
                     <td>{pod.age}</td>
                   </tr>
                 ))}
@@ -266,6 +274,28 @@ export default function NodeDetailPanel({
           </ul>
         )}
       </div>
+      {can('nodes:cordon') && (
+        <footer className="detail-actions">
+          <button type="button" className="btn" onClick={() => setCordonOpen(true)}>
+            {node.schedulable ? 'Cordon' : 'Uncordon'}
+          </button>
+        </footer>
+      )}
+      {cordonOpen && (
+        <ActionDrawer
+          clusterId={clusterId}
+          title={node.schedulable ? 'Cordon node' : 'Uncordon node'}
+          confirmLabel={node.schedulable ? 'Cordon' : 'Uncordon'}
+          doneMessage={node.schedulable ? `${node.name} accepts no new pods` : `${node.name} accepts pods again`}
+          action={{ verb: 'update', resource: 'nodes', namespace: '', kind: 'Node', name: node.name, unschedulable: node.schedulable }}
+          onClose={() => setCordonOpen(false)}
+          onDone={() => {
+            setCordonOpen(false)
+            setRound((n) => n + 1)
+            onChanged?.()
+          }}
+        />
+      )}
     </NodeSheet>
   )
 }

@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router-dom'
+import { api } from '../api'
 import { useAuth } from '../auth'
+import { changesEvent, type ChangeRequest } from '../lib/changes'
 import { useShell } from '../context/ShellContext'
+import { useClusters } from '../hooks/useCluster'
 import TopBar from './TopBar'
 
 type NavItem = { to: string; label: string; perm: string; icon: string; match?: (path: string) => boolean; external?: boolean }
@@ -25,6 +28,7 @@ const kodemill: NavItem[] = [
 ]
 
 const platform: NavItem[] = [
+  { to: '/approvals', label: 'Approvals', perm: 'changes:any', icon: '✓' },
   { to: '/settings', label: 'Settings', perm: 'clusters:read', icon: '⚙', match: (p) => p === '/settings' || p.startsWith('/settings/') },
   { to: '/audit', label: 'Audit', perm: 'audit:read', icon: '◎' },
 ]
@@ -41,7 +45,27 @@ function isActive(item: NavItem, path: string) {
   return path === item.to || path.startsWith(item.to + '/')
 }
 
-function NavLinks({ items, can, path }: { items: NavItem[]; can: (p: string) => boolean; path: string }) {
+/** How many change requests wait for this person's decision. */
+function useWaitingApprovals(enabled: boolean) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!enabled) return
+    const load = () =>
+      api<ChangeRequest[]>('/api/v1/changes')
+        .then((list) => setCount((list ?? []).filter((c) => c.can_approve).length))
+        .catch(() => setCount(0))
+    load()
+    const timer = setInterval(load, 60_000)
+    window.addEventListener(changesEvent, load)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener(changesEvent, load)
+    }
+  }, [enabled])
+  return count
+}
+
+function NavLinks({ items, can, path, counts }: { items: NavItem[]; can: (p: string) => boolean; path: string; counts?: Record<string, number> }) {
   const visible = items.filter((n) => !n.perm || can(n.perm))
   if (!visible.length) return null
   return (
@@ -66,6 +90,12 @@ function NavLinks({ items, can, path }: { items: NavItem[]; can: (p: string) => 
             {n.icon}
           </span>
           {n.label}
+          {(counts?.[n.to] ?? 0) > 0 && (
+            <span className="nav-count">
+              {counts![n.to]}
+              <span className="sr-only"> waiting for your decision</span>
+            </span>
+          )}
         </Link>
         ),
       )}
@@ -78,9 +108,13 @@ export default function Layout() {
   const [confirmLogout, setConfirmLogout] = useState(false)
   const { density, navOpen, setNavOpen } = useShell()
   const loc = useLocation()
+  const { selectedId } = useClusters()
   // people with only per-application grants still need the Applications entry
   const hasAppGrants = Object.keys(user?.app_permissions ?? {}).length > 0
   const canNav = (perm: string) => can(perm) || (perm === 'apps:read' && hasAppGrants)
+  const mayApprove = can('changes:approve')
+  const canTrust = (perm: string) => (perm === 'changes:any' ? mayApprove || can('workloads:write') : can(perm))
+  const waiting = useWaitingApprovals(mayApprove)
 
   useEffect(() => {
     if (!confirmLogout) return
@@ -128,7 +162,7 @@ export default function Layout() {
 
         <nav className="nav-group" aria-label="Platform">
           <p className="nav-group-label">Trust</p>
-          <NavLinks items={platform} can={can} path={loc.pathname} />
+          <NavLinks items={platform} can={canTrust} path={loc.pathname} counts={{ '/approvals': waiting }} />
         </nav>
 
         {admin.some((n) => can(n.perm)) && (
@@ -151,7 +185,8 @@ export default function Layout() {
 
       <main className="main" id="main">
         <div className="main-inner">
-          <Outlet />
+          {/* lists start empty for another cluster, so a row can never belong to the previous one */}
+          <Outlet key={/^\/(workloads|pods|nodes)/.test(loc.pathname) ? selectedId : undefined} />
         </div>
       </main>
       {confirmLogout && (

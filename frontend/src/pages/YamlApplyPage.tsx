@@ -3,7 +3,9 @@ import '../lib/monacoSetup'
 import Editor, { type OnMount } from '@monaco-editor/react'
 import { api } from '../api'
 import { useAuth } from '../auth'
+import AskApproval from '../components/AskApproval'
 import Drawer from '../components/Drawer'
+import PlannedDocument, { isBlocked, type PlannedDoc } from '../components/PlannedDocument'
 import PageHeader from '../components/PageHeader'
 import { useShell } from '../context/ShellContext'
 import { useClusters } from '../hooks/useCluster'
@@ -81,19 +83,6 @@ spec:
   },
 ]
 
-type PreviewDoc = {
-  index: number
-  api_version: string
-  kind: string
-  name: string
-  namespace: string
-  operation: string
-  diff: string
-  dry_run_ok: boolean
-  error?: string
-  policy?: { allowed: boolean; require_confirm: boolean; reason?: string }
-}
-
 type RecentManifest = { label: string; yaml: string; savedAt: number }
 
 const recentKey = 'k8s-editor-manifests'
@@ -124,19 +113,6 @@ function explain(err: unknown) {
   return raw
 }
 
-function DiffBlock({ diff }: { diff: string }) {
-  const lines = (diff || '(no diff)').split('\n')
-  return (
-    <pre className="diff" aria-label="Diff">
-      {lines.map((line, i) => (
-        <div key={i} className={line.startsWith('+') && !line.startsWith('+++') ? 'diff-add' : line.startsWith('-') ? 'diff-del' : undefined}>
-          {line || ' '}
-        </div>
-      ))}
-    </pre>
-  )
-}
-
 export default function YamlApplyPage() {
   const { can } = useAuth()
   const { selectedId } = useClusters()
@@ -147,7 +123,7 @@ export default function YamlApplyPage() {
   const [defaultNamespace, setDefaultNamespace] = useState('default')
   const [namespaces, setNamespaces] = useState<string[]>([])
   const [scopeNamespaces, setScopeNamespaces] = useState<string[] | null>(null)
-  const [preview, setPreview] = useState<PreviewDoc[] | null>(null)
+  const [preview, setPreview] = useState<PlannedDoc[] | null>(null)
   const [previewFor, setPreviewFor] = useState('')
   const [confirmToken, setConfirmToken] = useState('')
   const [typed, setTyped] = useState('')
@@ -155,6 +131,7 @@ export default function YamlApplyPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [openFrom, setOpenFrom] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [recent, setRecent] = useState<RecentManifest[]>(() => loadRecent())
 
   const outline = useMemo(() => outlineManifest(yaml), [yaml])
@@ -162,10 +139,10 @@ export default function YamlApplyPage() {
     setSelected(new Set(outline.map((doc) => doc.index)))
   }, [outline.length])
   const indexes = useMemo(() => [...selected].filter((i) => outline.some((doc) => doc.index === i)).sort((a, b) => a - b), [selected, outline])
-  const fingerprint = JSON.stringify({ yaml, indexes, defaultNamespace })
+  const fingerprint = JSON.stringify({ selectedId, yaml, indexes, defaultNamespace })
   const fresh = Boolean(preview && previewFor === fingerprint)
   const namespaceOptions = scopeNamespaces && scopeNamespaces.length > 0 ? scopeNamespaces : namespaces
-  const blocked = (preview ?? []).filter((doc) => !doc.dry_run_ok || doc.policy?.allowed === false)
+  const blocked = (preview ?? []).filter(isBlocked)
   const needsConfirm = (preview ?? []).some((doc) => doc.policy?.require_confirm)
 
   useEffect(() => {
@@ -240,9 +217,9 @@ export default function YamlApplyPage() {
     setError('')
     setLoading(true)
     const body = { yaml, indexes, default_namespace: defaultNamespace }
-    const stamp = JSON.stringify({ yaml, indexes, defaultNamespace })
+    const stamp = JSON.stringify({ selectedId, yaml, indexes, defaultNamespace })
     try {
-      const res = await api<{ documents: PreviewDoc[] }>(`/api/v1/clusters/${selectedId}/apply/preview`, {
+      const res = await api<{ documents: PlannedDoc[] }>(`/api/v1/clusters/${selectedId}/apply/preview`, {
         method: 'POST',
         body: JSON.stringify(body),
       })
@@ -267,7 +244,7 @@ export default function YamlApplyPage() {
         require_confirm?: boolean
         confirmation_token?: string
         confirmation_msg?: string
-        documents?: PreviewDoc[]
+        documents?: PlannedDoc[]
       }>(`/api/v1/clusters/${selectedId}/apply`, {
         method: 'POST',
         body: JSON.stringify({ yaml, indexes, default_namespace: defaultNamespace, confirmation_token: confirmToken || undefined }),
@@ -439,6 +416,11 @@ export default function YamlApplyPage() {
             >
               {confirmToken ? 'Confirm apply' : 'Apply'}
             </button>
+            {fresh && (
+              <button type="button" className={`btn ${blocked.length > 0 ? 'btn--primary' : 'btn--ghost'}`} onClick={() => setAsking(true)}>
+                Ask for approval
+              </button>
+            )}
             <span className="muted">Ctrl+Space completes · Ctrl+Enter previews</span>
           </div>
         </section>
@@ -456,22 +438,7 @@ export default function YamlApplyPage() {
             </p>
           )}
           {preview?.map((doc) => (
-            <article key={`${doc.index}-${doc.kind}-${doc.name}`} className="preview-card">
-              <header className="preview-card-head">
-                <span className={operationBadge(doc)}>{doc.operation || 'check'}</span>
-                <strong className="mono">
-                  {doc.kind}/{doc.name || 'unnamed'}
-                </strong>
-                <span className="muted">{doc.namespace || 'cluster'}</span>
-              </header>
-              <p>
-                {doc.api_version ? `${doc.api_version} · ` : ''}
-                Dry-run: {doc.dry_run_ok ? 'OK' : 'failed'}
-                {doc.policy ? ` · Policy: ${doc.policy.allowed ? (doc.policy.require_confirm ? 'needs confirm' : 'allowed') : doc.policy.reason}` : ''}
-              </p>
-              {doc.error && <p className="error">{doc.error}</p>}
-              <DiffBlock diff={doc.diff} />
-            </article>
+            <PlannedDocument key={`${doc.index}-${doc.kind}-${doc.name}`} doc={doc} />
           ))}
           {message && <p className="ok">{message}</p>}
           {error && <p className="error">{error}</p>}
@@ -491,6 +458,21 @@ export default function YamlApplyPage() {
             setMessage(`Opened ${label}. Status and cluster bookkeeping were left out.`)
           }}
         />
+      )}
+
+      {asking && selectedId && (
+        <Drawer title="Ask for approval" onClose={() => setAsking(false)}>
+          <p>
+            <strong>{indexes.length} document{indexes.length === 1 ? '' : 's'}</strong> from this file. The whole file is saved with the
+            request, so it must not contain Secrets.
+          </p>
+          <AskApproval
+            clusterId={selectedId}
+            payload={{ apply: { yaml, indexes, default_namespace: defaultNamespace } }}
+            onSent={() => setAsking(false)}
+            onCancel={() => setAsking(false)}
+          />
+        </Drawer>
       )}
 
       {confirmToken && (
@@ -527,10 +509,4 @@ export default function YamlApplyPage() {
       )}
     </>
   )
-}
-
-function operationBadge(doc: PreviewDoc) {
-  if (!doc.dry_run_ok || doc.policy?.allowed === false) return 'badge badge--failed'
-  if (doc.operation === 'create') return 'badge badge--pending'
-  return 'badge badge--running'
 }

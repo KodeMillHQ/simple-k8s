@@ -3,8 +3,9 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { api, type Workload } from '../api'
 import { useAuth } from '../auth'
 import PageHeader from '../components/PageHeader'
-import ConfirmDeleteModal from '../components/ConfirmDeleteModal'
+import ActionDrawer from '../components/ActionDrawer'
 import WorkloadDetailPanel from '../components/WorkloadDetailPanel'
+import { kindResource } from '../lib/mutate'
 import { workloadStatusBadge } from '../lib/ui'
 import { useClusters } from '../hooks/useCluster'
 
@@ -22,6 +23,8 @@ export default function WorkloadsPage() {
   const [pending, setPending] = useState<Workload | null>(null)
   const [selected, setSelected] = useState<SelectedWorkload | null>(null)
   const [query, setQuery] = useState('')
+  // someone who may edit but not delete can still open the dialog and ask for approval
+  const mayDelete = can('workloads:delete') || can('workloads:write')
 
   useEffect(() => {
     if (params.kind && params.namespace && params.name) {
@@ -117,7 +120,7 @@ export default function WorkloadsPage() {
                   <th scope="col">Ready</th>
                   <th scope="col">Status</th>
                   <th scope="col">Age</th>
-                  {can('workloads:delete') && <th scope="col" />}
+                  {mayDelete && <th scope="col" />}
                 </tr>
               </thead>
               <tbody>
@@ -142,7 +145,7 @@ export default function WorkloadsPage() {
                         <span className={workloadStatusBadge(w.status)}>{w.status}</span>
                       </td>
                       <td>{w.age}</td>
-                      {can('workloads:delete') && (
+                      {mayDelete && (
                         <td>
                           <button
                             type="button"
@@ -177,9 +180,13 @@ export default function WorkloadsPage() {
       )}
 
       {pending && selectedId && (
-        <ConfirmDeleteModal
+        <ActionDrawer
           clusterId={selectedId}
-          workload={pending}
+          title={`Delete ${pending.kind}`}
+          confirmLabel="Delete"
+          doneMessage={`Deleting ${pending.name}`}
+          typeName
+          action={{ verb: 'delete', resource: kindResource(pending.kind), namespace: pending.namespace, kind: pending.kind, name: pending.name }}
           onClose={() => setPending(null)}
           onDone={() => {
             setPending(null)

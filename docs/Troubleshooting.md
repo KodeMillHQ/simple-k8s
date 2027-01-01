@@ -38,6 +38,12 @@ Find your symptom, then the likely cause. For anything else, `docker compose log
 | Actions fail with `forbidden` from Kubernetes | The mapped Kubernetes identity lacks RBAC for that action — add a `RoleBinding` for it in the cluster. |
 | Cannot remove a cluster: `application "x" still deploys to this cluster` | Delete or move the application first. |
 
+## Something is broken in the cluster
+
+Start at **Overview → Needs attention**: it lists crashing pods, images that cannot be downloaded, pods no node can run, stuck rollouts, failed jobs, missing volumes and unhealthy nodes, worst first. Open an item to read **Why is this broken?**, with the evidence and what to try. "Not checked" under the list names what your Kubernetes identity may not read.
+
+To undo a bad change, open the workload and choose **Roll back**: pick a revision, read the diff, confirm. Only the pod template goes back; ConfigMaps, Secrets, data and the replica count stay as they are. A workload deployed by a Git application is rolled back from the application instead.
+
 ## GitOps
 
 | Symptom | Cause and fix |

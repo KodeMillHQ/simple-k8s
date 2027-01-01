@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 	"github.com/google/uuid"
+	"k8s.io/client-go/kubernetes"
 
 	"github.com/kodemillhq/simple-k8s/internal/audit"
 	"github.com/kodemillhq/simple-k8s/internal/auth"
@@ -41,6 +42,9 @@ type Server struct {
 	home       string
 	forwards   *forwardHub
 	confirms   *ephemeral.Map[pendingConfirmation]
+	// clientset opens a cluster connection as an identity; tests substitute a fake.
+	clientset func(ctx context.Context, contextName string, imp k8s.Impersonation) (kubernetes.Interface, error)
+	changes   sync.Mutex // serializes decisions on change requests
 }
 
 // pendingConfirmation is a single-use token bound to a user and cluster.
@@ -53,8 +57,9 @@ type pendingConfirmation struct {
 func NewServer(st *kstore.Store, audits *audit.Logger, authSvc *auth.Service, km *k8s.Manager, policy *policy.Engine, oidc *auth.OIDC, ge *gitops.Engine, corsOrigin string) *Server {
 	return &Server{
 		st: st, audits: audits, auth: authSvc, k8s: km, policy: policy, oidc: oidc, gitops: ge, corsOrigin: corsOrigin,
-		forwards: &forwardHub{items: map[string]*forwardSession{}},
-		confirms: ephemeral.New[pendingConfirmation](),
+		forwards:  &forwardHub{items: map[string]*forwardSession{}},
+		confirms:  ephemeral.New[pendingConfirmation](),
+		clientset: km.ResolveClientset,
 	}
 }
 
@@ -116,6 +121,9 @@ func (s *Server) Router() http.Handler {
 		r.With(auth.RequirePermission(s.auth, "workloads:read")).Get("/clusters/{clusterID}/namespaces", s.listNamespaces)
 		r.With(auth.RequirePermission(s.auth, "workloads:read")).Get("/clusters/{clusterID}/workloads/{kind}/{namespace}/{name}", s.getWorkload)
 		r.With(auth.RequirePermission(s.auth, "workloads:read")).Get("/clusters/{clusterID}/workloads", s.listWorkloads)
+		r.With(auth.RequirePermission(s.auth, "workloads:read")).Get("/clusters/{clusterID}/attention", s.listAttention)
+		// revisions show whole pod templates, so they need the same permission as manifests
+		r.With(auth.RequirePermission(s.auth, "workloads:write")).Get("/clusters/{clusterID}/workloads/{kind}/{namespace}/{name}/revisions", s.listRevisions)
 		r.With(auth.RequirePermission(s.auth, "workloads:read")).Get("/clusters/{clusterID}/pods", s.listPods)
 		r.With(auth.RequirePermission(s.auth, "workloads:read")).Get("/clusters/{clusterID}/pods/{namespace}/{name}/logs", s.podLogs)
 		r.With(auth.RequirePermission(s.auth, "exec:pod")).Post("/clusters/{clusterID}/pods/{namespace}/{name}/exec", s.execPod)
@@ -150,6 +158,16 @@ func (s *Server) Router() http.Handler {
 		r.With(auth.RequirePermission(s.auth, "users:manage")).Post("/admin/tokens", s.createToken)
 		r.With(auth.RequirePermission(s.auth, "users:manage")).Delete("/admin/tokens/{tokenID}", s.deleteToken)
 
+		// Change requests: anyone who may edit can ask. The handlers limit who sees what,
+		// and check changes:approve themselves so that a refused decision is audited.
+		r.With(auth.RequirePermission(s.auth, "workloads:write")).Post("/clusters/{clusterID}/changes", s.createChange)
+		r.Get("/changes", s.listChanges)
+		r.Get("/changes/{changeID}", s.getChange)
+		r.Post("/changes/{changeID}/cancel", s.cancelChange)
+		r.With(auth.RequirePermission(s.auth, "changes:approve")).Get("/changes/{changeID}/preview", s.previewChange)
+		r.Post("/changes/{changeID}/approve", s.approveChange)
+		r.Post("/changes/{changeID}/reject", s.rejectChange)
+
 		r.With(auth.RequirePermission(s.auth, "audit:read")).Get("/audit", s.listAudit)
 		r.With(auth.RequirePermission(s.auth, "users:manage")).Get("/admin/users", s.listUsers)
 		r.With(auth.RequirePermission(s.auth, "users:manage")).Post("/admin/users", s.createUser)
@@ -157,6 +175,7 @@ func (s *Server) Router() http.Handler {
 		r.With(auth.RequirePermission(s.auth, "users:manage")).Delete("/admin/users/{userID}", s.deleteUser)
 
 		r.With(auth.RequirePermission(s.auth, "policies:manage")).Get("/admin/safety-policies", s.listSafetyPolicies)
+		r.With(auth.RequirePermission(s.auth, "policies:manage")).Get("/admin/advice-rules", s.listAdviceRules)
 		r.With(auth.RequirePermission(s.auth, "policies:manage")).Get("/admin/safety-policies/{policyID}", s.getSafetyPolicy)
 		r.With(auth.RequirePermission(s.auth, "policies:manage")).Post("/admin/safety-policies", s.createSafetyPolicy)
 		r.With(auth.RequirePermission(s.auth, "policies:manage")).Put("/admin/safety-policies/{policyID}", s.updateSafetyPolicy)

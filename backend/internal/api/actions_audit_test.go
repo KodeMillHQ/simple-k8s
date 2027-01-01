@@ -83,7 +83,7 @@ func TestRefusedActionsAreAudited(t *testing.T) {
 			t.Fatalf("%s: %d audit entries written, want 1", c.name, len(fa.entries)-before)
 		}
 		e := fa.entries[len(fa.entries)-1]
-		if e.Allowed || !strings.Contains(e.Reason, c.reason) || e.UserEmail != c.user.Email {
+		if e.Allowed || !strings.Contains(e.Reason, c.reason) || e.UserEmail != c.user.Email || e.Name != "x" {
 			t.Errorf("%s: audit entry = %+v", c.name, e)
 		}
 	}

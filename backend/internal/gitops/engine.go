@@ -888,7 +888,8 @@ func (e *Engine) auditSync(ctx context.Context, app kstore.Item[models.AppSpec],
 	}
 	for _, o := range ops {
 		x := base
-		x.Action, x.Resource, x.Namespace, x.Allowed = o.Verb, o.Resource+"/"+o.Name, o.Namespace, ok
+		x.Action, x.Resource, x.Namespace, x.Allowed = o.Verb, o.Resource, o.Namespace, ok
+		x.Name = o.Name
 		e.audits.Log(ctx, x)
 	}
 }

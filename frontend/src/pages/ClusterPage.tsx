@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type Cluster, type ClusterHealth } from '../api'
 import { useAuth } from '../auth'
+import AttentionPanel from '../components/AttentionPanel'
 import ClusterDetailPanel from '../components/ClusterDetailPanel'
 import Drawer from '../components/Drawer'
 import EmptyState from '../components/EmptyState'
@@ -38,6 +39,7 @@ export default function ClusterPage() {
     })
   }, [clusters])
 
+  const activeCluster = clusters.find((c) => c.id === selectedId)
   const openCluster = clusters.find((c) => c.id === openId) ?? null
   const prodCount = clusters.filter((c) => envBadgeForName(c.name).label === 'Prod').length
   const stagingCount = clusters.length - prodCount
@@ -56,7 +58,7 @@ export default function ClusterPage() {
     <>
       <PageHeader
         title="Overview"
-        subtitle="Open a cluster for its version, nodes, and namespaces. The top bar chooses which cluster the rest of the app uses."
+        subtitle="What needs attention in the cluster chosen in the top bar, then your clusters."
         actions={
           <>
             <Link to="/settings" className="btn">
@@ -70,6 +72,8 @@ export default function ClusterPage() {
           </>
         }
       />
+
+      {activeCluster && can('workloads:read') && <AttentionPanel clusterId={activeCluster.id} clusterName={activeCluster.name} />}
 
       <nav className="task-grid" aria-label="Common tasks">
         <Link className="task-card" to="/workloads">

@@ -9,6 +9,8 @@ It layers **dashboard roles** on top of **Kubernetes RBAC** (impersonation + saf
 *An application that has drifted from Git: the diff shows 2 replicas in Git against 5 in the cluster. Screen shows sample data.*
 
 - **Dashboard roles & guardrails** — viewer / operator / admin out of the box, custom roles, per-app access, confirmation prompts for risky changes, namespace allow-lists.
+- **Help when something breaks** — a "needs attention" list, plain-word explanations with the evidence and next steps, and rollback with a diff first.
+- **Know before you click** — every action shows what it will stop, manifests are checked for common mistakes, and a blocked change can be sent to a senior for approval.
 - **GitOps** — repositories and saved credentials, YAML / Kustomize / Helm sources, auto-sync with prune and self-heal, webhooks, sync history and rollback.
 - **Kubernetes-native** — users, roles, repos and apps are stored as custom resources in your cluster. Postgres holds only the audit log.
 - **SSO** — optional OpenID Connect, with group → role mapping.
@@ -200,7 +202,7 @@ Database migrations run automatically on start, and CRDs are upgraded in place u
 | What | Where it lives | How to back it up |
 |---|---|---|
 | Audit log | `db` volume | `docker compose exec db pg_dump -U k8seditor k8seditor > audit.sql` |
-| Users, roles, repos, apps, clusters, bindings, policies | home cluster (`k8seditor.io` resources) | `kubectl get editorusers,editorroles,editortokens,editorclusters,clusterbindings,safetypolicies,editorcredentials,repositories,applications -o yaml > state.yaml` |
+| Users, roles, repos, apps, clusters, bindings, policies | home cluster (`k8seditor.io` resources) | `kubectl get editorusers,editorroles,editortokens,editorclusters,clusterbindings,safetypolicies,editorcredentials,repositories,applications,changerequests -o yaml > state.yaml` |
 | Password hashes, repo credentials, webhook secrets | Secrets in `EDITOR_NAMESPACE` | `kubectl -n k8s-editor get secrets -o yaml` — **sensitive**, store encrypted |
 
 Deleting the CRDs deletes everything stored in them.
@@ -238,6 +240,7 @@ Everything except the audit log is stored in custom resources in one **home clus
 |---|---|
 | `EditorUser`, `EditorRole`, `EditorToken` | People, roles (permission lists, SSO group mappings), API tokens (hashed) |
 | `EditorCluster`, `ClusterBinding`, `SafetyPolicy` | Registered clusters, role→impersonation mappings, guardrails |
+| `ChangeRequest` | Changes waiting for approval |
 | `EditorCredential`, `Repository`, `Application` | Saved repo credentials, Git sources and the apps deployed from them (spec + live status) |
 
 The home cluster is the in-cluster service account when the API runs inside a cluster, otherwise the kubeconfig's `HOME_CONTEXT`. Other registered clusters are only deployment targets.

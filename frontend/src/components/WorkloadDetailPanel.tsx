@@ -1,9 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../api'
-import Drawer from './Drawer'
-import { kindResource, runMutate } from '../lib/mutate'
-import { workloadStatusBadge } from '../lib/ui'
+import { api, errMsg } from '../api'
+import { useAuth } from '../auth'
+import ActionDrawer from './ActionDrawer'
+import Findings, { type Finding } from './Findings'
+import RollbackDrawer from './RollbackDrawer'
+import { canRollBack, kindResource, type MutateBody } from '../lib/mutate'
+import { podStatusBadge, workloadStatusBadge } from '../lib/ui'
 
 type WorkloadDetail = {
   namespace: string
@@ -24,6 +27,8 @@ type WorkloadDetail = {
   pods: { name: string; phase: string; ready: string; node: string }[]
   events: { type: string; reason: string; message: string; count: number; last_seen: string }[]
   related: { kind: string; name: string; note?: string; ready_endpoints?: number; endpoint_pods?: string[] }[]
+  findings: Finding[]
+  managed_by?: { name: string; self_heal: boolean }
   rollout?: {
     state: string
     summary: string
@@ -67,10 +72,10 @@ export default function WorkloadDetailPanel({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [tab, setTab] = useState<Tab>('overview')
-  const [scaleOpen, setScaleOpen] = useState(false)
+  const { can } = useAuth()
+  const [open, setOpen] = useState<'restart' | 'scale' | 'rollback' | null>(null)
   const [replicas, setReplicas] = useState('1')
-  const [actionError, setActionError] = useState('')
-  const [actionMessage, setActionMessage] = useState('')
+  const [round, setRound] = useState(0) // raised after a change, to load the new state
 
   useEffect(() => {
     setLoading(true)
@@ -87,6 +92,7 @@ export default function WorkloadDetailPanel({
           pods: raw.pods ?? [],
           events: raw.events ?? [],
           related: raw.related ?? [],
+          findings: raw.findings ?? [],
           selector_labels: raw.selector_labels ?? {},
           rollout: raw.rollout
             ? { ...raw.rollout, revisions: raw.rollout.revisions ?? [] }
@@ -94,18 +100,18 @@ export default function WorkloadDetailPanel({
         })
         setReplicas(String(raw.replicas_desired ?? 1))
       })
-      .catch((e) => setLoadError(e instanceof Error ? e.message : 'Failed to load workload'))
+      .catch((e) => setLoadError(errMsg(e)))
       .finally(() => setLoading(false))
-  }, [clusterId, kind, namespace, name])
+  }, [clusterId, kind, namespace, name, round])
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || scaleOpen) return
+      if (e.key !== 'Escape' || open) return
       onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, scaleOpen])
+  }, [onClose, open])
 
   if (loading) {
     return (
@@ -132,6 +138,13 @@ export default function WorkloadDetailPanel({
   const containers = wl.containers
   const selectorEntries = Object.entries(wl.selector_labels)
   const lastEvent = events[0]
+  const action: MutateBody = { verb: 'update', resource: kindResource(wl.kind), namespace, kind: wl.kind, name: wl.name }
+  const wanted = /^\d+$/.test(replicas) ? Number(replicas) : -1
+  const closeAction = () => setOpen(null)
+  const actionDone = () => {
+    setOpen(null)
+    setRound((n) => n + 1)
+  }
 
   return (
     <WorkloadSheet onClose={onClose}>
@@ -166,6 +179,13 @@ export default function WorkloadDetailPanel({
       <div className="detail-body">
         {tab === 'overview' && (
           <>
+            <Findings items={wl.findings} namespace={namespace} />
+            {wl.managed_by && (
+              <p className="banner banner--warning">
+                Deployed from Git by <Link to={`/apps/${encodeURIComponent(wl.managed_by.name)}`}>{wl.managed_by.name}</Link>.{' '}
+                {wl.managed_by.self_heal ? 'Changes made here are undone at the next sync.' : 'Change it in Git, so the two stay the same.'}
+              </p>
+            )}
             {wl.rollout && (
               <>
                 <p className={rolloutBanner(wl.rollout.state)}>
@@ -316,7 +336,7 @@ export default function WorkloadDetailPanel({
               <thead>
                 <tr>
                   <th>Name</th>
-                  <th>Phase</th>
+                  <th>Status</th>
                   <th>Ready</th>
                   <th>Node</th>
                 </tr>
@@ -327,7 +347,7 @@ export default function WorkloadDetailPanel({
                     <td className="mono">
                       <Link to={`/pods/${encodeURIComponent(namespace)}/${encodeURIComponent(p.name)}`}>{p.name}</Link>
                     </td>
-                    <td>{p.phase}</td>
+                    <td><span className={podStatusBadge(p.phase)}>{p.phase}</span></td>
                     <td>{p.ready}</td>
                     <td className="mono">{p.node || '—'}</td>
                   </tr>
@@ -350,73 +370,54 @@ export default function WorkloadDetailPanel({
       </div>
 
       <footer className="detail-actions">
-        {['Deployment', 'StatefulSet', 'DaemonSet'].includes(wl.kind) && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setActionError('')
-              setActionMessage('')
-              runMutate(clusterId, {
-                verb: 'update',
-                resource: kindResource(wl.kind),
-                namespace,
-                kind: wl.kind,
-                name: wl.name,
-                restart: true,
-              })
-                .then(() => setActionMessage('Rollout restart sent.'))
-                .catch((e) => setActionError(e instanceof Error ? e.message : 'Restart failed'))
-            }}
-          >
-            Restart rollout
-          </button>
-        )}
-        {['Deployment', 'StatefulSet'].includes(wl.kind) && (
-          <button type="button" className="btn btn--primary" onClick={() => setScaleOpen(true)}>
+        {can('workloads:write') && ['Deployment', 'StatefulSet'].includes(wl.kind) && (
+          <button type="button" className="btn btn--primary" onClick={() => setOpen('scale')}>
             Scale
           </button>
+        )}
+        {can('workloads:write') && canRollBack(wl.kind) && (
+          <>
+            <button type="button" className="btn" onClick={() => setOpen('restart')}>
+              Restart
+            </button>
+            <button type="button" className="btn" onClick={() => setOpen('rollback')}>
+              Roll back
+            </button>
+          </>
         )}
         <button type="button" className="btn btn--ghost" onClick={() => navigator.clipboard.writeText(wl.name)}>
           Copy name
         </button>
-        {actionMessage && <p className="ok">{actionMessage}</p>}
-        {actionError && <p className="error">{actionError}</p>}
       </footer>
-      {scaleOpen && (
-        <Drawer title={`Scale ${wl.kind}`} onClose={() => setScaleOpen(false)}>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              setActionError('')
-              runMutate(clusterId, {
-                verb: 'update',
-                resource: kindResource(wl.kind),
-                namespace,
-                kind: wl.kind,
-                name: wl.name,
-                replicas: Number(replicas),
-              })
-                .then(() => {
-                  setActionMessage(`Scaled to ${replicas}.`)
-                  setScaleOpen(false)
-                })
-                .catch((err) => setActionError(err instanceof Error ? err.message : 'Scale failed'))
-            }}
-          >
-            <label>
-              Replicas
-              <input type="number" min={0} max={1000} value={replicas} onChange={(e) => setReplicas(e.target.value)} />
-            </label>
-            <p className="hint">Policy may require confirmation before the scale is sent.</p>
-            {actionError && <p className="error">{actionError}</p>}
-            <div className="drawer-actions">
-              <button type="submit" className="btn btn--primary">
-                Scale
-              </button>
-            </div>
-          </form>
-        </Drawer>
+      {open === 'restart' && (
+        <ActionDrawer
+          clusterId={clusterId}
+          title={`Restart ${wl.kind}`}
+          confirmLabel="Restart"
+          doneMessage={`Restarting ${wl.name}`}
+          action={{ ...action, restart: true }}
+          onClose={closeAction}
+          onDone={actionDone}
+        />
+      )}
+      {open === 'scale' && (
+        <ActionDrawer
+          clusterId={clusterId}
+          title={`Scale ${wl.kind}`}
+          confirmLabel="Scale"
+          doneMessage={`Scaled ${wl.name} to ${replicas}`}
+          action={wanted >= 0 && wanted <= 1000 ? { ...action, replicas: wanted } : null}
+          onClose={closeAction}
+          onDone={actionDone}
+        >
+          <label>
+            Replicas
+            <input type="number" min={0} max={1000} required value={replicas} onChange={(e) => setReplicas(e.target.value)} />
+          </label>
+        </ActionDrawer>
+      )}
+      {open === 'rollback' && (
+        <RollbackDrawer clusterId={clusterId} kind={wl.kind} namespace={namespace} name={wl.name} onClose={closeAction} onDone={actionDone} />
       )}
     </WorkloadSheet>
   )

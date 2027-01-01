@@ -5,6 +5,8 @@ const STORAGE_KEY = 'selectedClusterId'
 // Every useClusters() instance (top bar, pages…) keeps its own copy of the list, so a
 // refresh anywhere is announced to all of them.
 const CHANGED = 'simple-k8s:clusters-changed'
+// The same goes for the chosen cluster: a page must never act on another one than the top bar shows.
+const SELECTED = 'simple-k8s:cluster-selected'
 
 export function useClusters() {
   const [clusters, setClusters] = useState<Cluster[]>([])
@@ -31,6 +33,12 @@ export function useClusters() {
   }, [load])
 
   useEffect(() => {
+    const follow = () => setSelectedId(localStorage.getItem(STORAGE_KEY))
+    window.addEventListener(SELECTED, follow)
+    return () => window.removeEventListener(SELECTED, follow)
+  }, [])
+
+  useEffect(() => {
     if (selectedId && clusters.length && !clusters.some((c) => c.id === selectedId)) {
       localStorage.removeItem(STORAGE_KEY)
       setSelectedId(clusters[0]?.id ?? null)
@@ -45,6 +53,7 @@ export function useClusters() {
   function select(id: string) {
     localStorage.setItem(STORAGE_KEY, id)
     setSelectedId(id)
+    window.dispatchEvent(new Event(SELECTED))
   }
 
   return { clusters, selectedId, select, setClusters, refresh }

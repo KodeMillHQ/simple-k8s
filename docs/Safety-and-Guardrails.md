@@ -43,16 +43,47 @@ Edit or replace it to fit your team; `platform-admin` is not covered by it.
 When a rule says `require_confirm`, the API issues a **single-use token** (valid 5 minutes, bound to the person and cluster). The UI then asks for an explicit step:
 
 - **Applying YAML** — type `APPLY`.
-- **Deleting a workload** — type its name.
+- **Deleting a workload or pod** — type its name.
+- **Scaling, restarting, rolling back, cordoning** — a panel that first shows what the change will do.
 - **Syncing or rolling back an application** — a confirmation dialog, when a rule requires it.
 - **Opening a port-forward** — a confirmation, because it opens a local port on the API host.
 
 A confirmation is only valid for the exact change it was issued for: if the manifest changes after you were asked, it is rejected.
 
-## 5. Audit
+### What a change will do
 
-Every audited action — applies, deletes, syncs, role/user/cluster changes, denials — is written to PostgreSQL with who, what, where, when and the policy outcome. **Trust → Audit** shows the latest entries. Syncs are recorded as `gitops:<application>` together with the person who triggered them (or `system` for automatic syncs).
+Before any of these actions, the panel lists its effect in plain words: how many pods stop, which Services and addresses stop answering, whether an autoscaler or a Git application will undo it, whether the data is kept. The same panel appears whether or not a policy asks for a confirmation. It is a prediction made at that moment. If something cannot be read, it says so.
 
-## 6. GitOps-specific limits
+## 5. Manifest checks
+
+Each policy can also set how **Apply** treats common mistakes in a manifest: **Off**, **Warn** (the default) or **Block**.
+
+| Check | Fires when |
+|---|---|
+| `missing-limits` | a container has no memory limit or no CPU/memory requests |
+| `missing-probes` | a container with ports has no readiness check |
+| `latest-tag` | an image has no fixed version |
+| `privileged` | a container is privileged or uses the host's network, processes or files |
+| `single-replica` | a deployment runs one replica |
+
+When several policies apply to a person, the strictest setting wins. The checks cover the Apply page and approvals, **not** GitOps syncs: review those in Git.
+
+## 6. Approvals
+
+When a change is not allowed for you, or you want a second pair of eyes, choose **Ask for approval** and say why. Someone with `changes:approve` sees the request under **Trust → Approvals** with its current diff or effect, and approves or rejects it.
+
+- The change runs **as the approver**: their permissions, their policies and their Kubernetes identity. Approving never gives anyone access the approver does not have.
+- Nobody can decide on their own request, and API tokens can neither ask nor decide.
+- What was reviewed is what runs: an altered request is refused.
+- Requests cannot contain Secrets, because the manifest is stored with the request. Anyone who can read `changerequests` in the home cluster can read it, so keep passwords out of plain `env` values too.
+- A request expires after 7 days. Closed requests are removed after 30 days; the audit log keeps the history.
+
+Only `platform-admin` has `changes:approve` at first. Give it to a custom role for senior engineers under **Admin → Access → Roles**.
+
+## 7. Audit
+
+Every audited action — applies, deletes, syncs, role/user/cluster changes, denials — is written to PostgreSQL with who, what, where, when and the policy outcome. Entries name the exact object, and a refusal keeps its reason. **Trust → Audit** shows the latest entries. Syncs are recorded as `gitops:<application>` together with the person who triggered them (or `system` for automatic syncs).
+
+## 8. GitOps-specific limits
 
 Applications add their own guardrails — sync identity, destination limits, prune rules — described in [GitOps](GitOps#safety-model).

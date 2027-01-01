@@ -36,6 +36,7 @@ var Catalog = []Permission{
 	{"users:manage", "Manage dashboard users, roles and tokens", "admin"},
 	{"audit:read", "View audit logs", "admin"},
 	{"policies:manage", "Manage safety policies", "admin"},
+	{"changes:approve", "Approve or reject changes other people ask for", "admin"},
 }
 
 // AppPermissions are the permissions that can be granted per application.

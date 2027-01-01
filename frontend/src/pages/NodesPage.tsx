@@ -29,7 +29,7 @@ export default function NodesPage() {
     if (params.name) setSelected(decodeURIComponent(params.name))
   }, [params.name])
 
-  useEffect(() => {
+  function loadNodes() {
     if (!selectedId) return
     setError('')
     api<NodeRow[]>(`/api/v1/clusters/${selectedId}/nodes`)
@@ -38,7 +38,8 @@ export default function NodesPage() {
         setNodes([])
         setError(e instanceof Error ? e.message : 'Could not load nodes')
       })
-  }, [selectedId])
+  }
+  useEffect(loadNodes, [selectedId])
 
   return (
     <>
@@ -115,6 +116,7 @@ export default function NodesPage() {
         <NodeDetailPanel
           clusterId={selectedId}
           name={selected}
+          onChanged={loadNodes}
           onClose={() => {
             setSelected(null)
             navigate('/nodes', { replace: true })

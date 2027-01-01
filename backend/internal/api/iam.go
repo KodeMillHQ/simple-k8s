@@ -142,7 +142,12 @@ func (s *Server) createCluster(w http.ResponseWriter, r *http.Request) {
 // ---- audit ----
 
 func (s *Server) audit(ctx context.Context, u *models.User, clusterID *uuid.UUID, action, resource, ns string, allowed bool, reason string, dry bool) {
-	e := audit.Entry{Actor: "system", Action: action, Resource: resource, Namespace: ns, Allowed: allowed, Reason: reason, DryRun: dry, ClusterID: clusterID}
+	s.auditObject(ctx, u, clusterID, action, resource, ns, "", allowed, reason, dry)
+}
+
+// auditObject is audit for an action on one named cluster object.
+func (s *Server) auditObject(ctx context.Context, u *models.User, clusterID *uuid.UUID, action, resource, ns, name string, allowed bool, reason string, dry bool) {
+	e := audit.Entry{Actor: "system", Action: action, Resource: resource, Namespace: ns, Name: name, Allowed: allowed, Reason: reason, DryRun: dry, ClusterID: clusterID}
 	if u != nil {
 		e.UserID, e.UserEmail, e.Actor = &u.ID, u.Email, "user"
 		if u.IsToken {

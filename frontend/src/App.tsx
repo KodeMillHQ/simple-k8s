@@ -8,6 +8,7 @@ import WorkloadsPage from './pages/WorkloadsPage'
 import PodsPage from './pages/PodsPage'
 import NodesPage from './pages/NodesPage'
 import AuditPage from './pages/AuditPage'
+import ApprovalsPage from './pages/ApprovalsPage'
 import AdminUsersPage from './pages/AdminUsersPage'
 // The two pages with the code editor are loaded on demand: the editor is large.
 const YamlApplyPage = lazy(() => import('./pages/YamlApplyPage'))
@@ -52,6 +53,8 @@ export default function App() {
         <Route path="nodes" element={<NodesPage />} />
         <Route path="nodes/:name" element={<NodesPage />} />
         <Route path="audit" element={<AuditPage />} />
+        <Route path="approvals" element={<ApprovalsPage />} />
+        <Route path="approvals/:id" element={<ApprovalsPage />} />
         <Route path="about" element={<AboutPage />} />
         <Route path="apps" element={<AppsPage />} />
         <Route path="apps/:name" element={<AppDetailPage />} />

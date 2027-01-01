@@ -36,6 +36,8 @@ type ApplyDocument struct {
 	Diff       string `json:"diff"`
 	DryRunOK   bool   `json:"dry_run_ok"`
 	Error      string `json:"error,omitempty"`
+	// Result is the object as the API server would store it (dry run only).
+	Result *unstructured.Unstructured `json:"-"`
 }
 
 func ParseYAMLDocuments(raw string) ([]*unstructured.Unstructured, error) {
@@ -167,10 +169,12 @@ func PreviewApply(ctx context.Context, dc dynamic.Interface, mapper *restmapper.
 			res.Diff = diffAgainst(existing, u)
 		}
 		_ = gvr
-		_, applyErr := ri.Patch(ctx, res.Name, types.ApplyPatchType, patch, opts)
+		result, applyErr := ri.Patch(ctx, res.Name, types.ApplyPatchType, patch, opts)
 		res.DryRunOK = applyErr == nil
 		if applyErr != nil {
 			res.Error = applyErr.Error()
+		} else {
+			res.Result = result
 		}
 		results = append(results, res)
 	}

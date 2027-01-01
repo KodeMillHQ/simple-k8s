@@ -21,6 +21,7 @@
 |---|---|---|
 | Users, roles, API tokens | `EditorUser`, `EditorRole`, `EditorToken` resources (home cluster) | API tokens are stored as SHA-256 hashes. |
 | Registered clusters, role→identity mappings, safety policies | `EditorCluster`, `ClusterBinding`, `SafetyPolicy` | |
+| Changes waiting for approval, and recent decisions | `ChangeRequest` | removed after 30 days |
 | Repositories, applications (spec **and** live status), saved credentials | `Repository`, `Application`, `EditorCredential` | Sync history (last 10) is part of the application's status. |
 | Password hashes, repository credentials, webhook secrets, credentials of UI-added clusters | **Secrets** in the editor namespace (`k8s-editor` by default) | Never returned by the API. |
 | Audit log | PostgreSQL `audit_logs` | Append-only; written for every audited action, including each sync. |

@@ -50,6 +50,8 @@ Errors are JSON: `{"error": "message"}` with a suitable HTTP status. `403` means
 | GET | `/api/v1/clusters/{clusterID}/namespaces` | `workloads:read` |
 | GET | `/api/v1/clusters/{clusterID}/workloads/{kind}/{namespace}/{name}` | `workloads:read` |
 | GET | `/api/v1/clusters/{clusterID}/workloads` | `workloads:read` |
+| GET | `/api/v1/clusters/{clusterID}/attention` | `workloads:read` |
+| GET | `/api/v1/clusters/{clusterID}/workloads/{kind}/{namespace}/{name}/revisions` | `workloads:write` |
 | GET | `/api/v1/clusters/{clusterID}/pods` | `workloads:read` |
 | GET | `/api/v1/clusters/{clusterID}/pods/{namespace}/{name}/logs` | `workloads:read` |
 | POST | `/api/v1/clusters/{clusterID}/pods/{namespace}/{name}/exec` | `exec:pod` |
@@ -69,6 +71,38 @@ Errors are JSON: `{"error": "message"}` with a suitable HTTP status. `403` means
 | GET | `/api/v1/clusters/{clusterID}/resources` | `workloads:write` |
 | GET | `/api/v1/clusters/{clusterID}/bindings` | `clusters:manage` |
 | POST | `/api/v1/clusters/{clusterID}/bindings` | `clusters:manage` |
+| POST | `/api/v1/clusters/{clusterID}/changes` | `workloads:write` |
+
+### Actions
+
+`evaluate` checks an action and describes its effect, `execute` runs it, and `confirm` runs it with the token `evaluate` returned. The body names one object and exactly one operation:
+
+```json
+{ "verb": "update", "resource": "deployments", "namespace": "shop", "name": "web", "replicas": 3 }
+```
+
+| Operation | `verb` | Field | Resources | Permission |
+|---|---|---|---|---|
+| Delete | `delete` | — | workloads, pods | `workloads:delete` |
+| Restart | `update` | `"restart": true` | deployments, statefulsets, daemonsets | `workloads:write` |
+| Scale | `update` | `"replicas": n` | deployments, statefulsets | `workloads:write` |
+| Roll back | `update` | `"revision": n` | deployments, statefulsets, daemonsets | `workloads:write` |
+| Cordon / uncordon | `update` | `"unschedulable": true` / `false` | nodes (no namespace) | `nodes:cordon` |
+
+Any other combination answers `400`. `evaluate` returns `impact`, a list of `{"level": "info|warning|danger", "text"}`.
+
+## Change requests
+
+| Method | Path | Permission |
+|---|---|---|
+| GET | `/api/v1/changes` | `login` |
+| GET | `/api/v1/changes/{changeID}` | `login` |
+| POST | `/api/v1/changes/{changeID}/cancel` | `login` |
+| GET | `/api/v1/changes/{changeID}/preview` | `changes:approve` |
+| POST | `/api/v1/changes/{changeID}/approve` | `login` |
+| POST | `/api/v1/changes/{changeID}/reject` | `login` |
+
+People see their own requests; `changes:approve` sees all of them. `approve` and `reject` check `changes:approve` in the handler, so a refused attempt is audited. `approve` needs the `digest` of the request that was reviewed.
 
 ## Cluster access settings
 
@@ -131,6 +165,7 @@ Errors are JSON: `{"error": "message"}` with a suitable HTTP status. `403` means
 | POST | `/api/v1/admin/safety-policies` | `policies:manage` |
 | PUT | `/api/v1/admin/safety-policies/{policyID}` | `policies:manage` |
 | DELETE | `/api/v1/admin/safety-policies/{policyID}` | `policies:manage` |
+| GET | `/api/v1/admin/advice-rules` | `policies:manage` |
 
 ## Repositories
 

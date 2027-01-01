@@ -1,6 +1,7 @@
 package models
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -74,7 +75,36 @@ type PolicySpec struct {
 	Description    string       `json:"description"`
 	Rules          []SafetyRule `json:"rules"`
 	AppliesToRoles []string     `json:"applies_to_roles"` // role names
-	IsActive       bool         `json:"is_active"`
+	// Advice sets manifest checks (see package advice) to off, warn or block.
+	Advice   map[string]string `json:"advice,omitempty"`
+	IsActive bool              `json:"is_active"`
+}
+
+// ChangeRequestSpec is a change someone asked another person to approve. It is
+// written once; only the status changes afterwards.
+type ChangeRequestSpec struct {
+	RequesterID    string          `json:"requester_id"`
+	RequesterEmail string          `json:"requester_email"`
+	Cluster        string          `json:"cluster"` // cluster CR name
+	Reason         string          `json:"reason"`
+	Type           string          `json:"type"` // action | apply
+	Action         json.RawMessage `json:"action,omitempty"`
+	Apply          *ChangeApply    `json:"apply,omitempty"`
+}
+
+// ChangeApply is a manifest to apply. It never contains Secrets.
+type ChangeApply struct {
+	YAML             string `json:"yaml"`
+	Indexes          []int  `json:"indexes"`
+	DefaultNamespace string `json:"default_namespace"`
+}
+
+type ChangeRequestStatus struct {
+	State     string `json:"state"` // Pending | Running | Applied | Failed | Rejected | Cancelled
+	DecidedBy string `json:"decided_by,omitempty"`
+	DecidedAt string `json:"decided_at,omitempty"`
+	Comment   string `json:"comment,omitempty"`
+	Result    string `json:"result,omitempty"`
 }
 
 type Cluster struct {
@@ -216,6 +246,7 @@ type AuditLog struct {
 	Action      string     `json:"action"`
 	Resource    string     `json:"resource"`
 	Namespace   string     `json:"namespace"`
+	Name        string     `json:"name"`
 	DryRun      bool       `json:"dry_run"`
 	Allowed     bool       `json:"allowed"`
 	DenyReason  string     `json:"deny_reason"`

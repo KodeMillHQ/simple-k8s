@@ -104,7 +104,7 @@ func (s *Server) execPod(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	stdout, stderr := &capBuffer{max: 256 * 1024}, &capBuffer{max: 64 * 1024}
 	err = executor.StreamWithContext(ctx, remotecommand.StreamOptions{Stdout: stdout, Stderr: stderr})
-	s.audit(r.Context(), u, &cid, "create", "pods/exec", ns, err == nil, errString(err), false)
+	s.auditObject(r.Context(), u, &cid, "create", "pods/exec", ns, name, err == nil, errString(err), false)
 	if err != nil && stdout.Len() == 0 && stderr.Len() == 0 {
 		http.Error(w, marshalErr(err), http.StatusBadGateway)
 		return
@@ -205,7 +205,7 @@ func (s *Server) startPortForward(w http.ResponseWriter, r *http.Request) {
 	s.forwards.items[id] = &forwardSession{userID: u.ID, clusterID: cid, stop: stop, localPort: int(ports[0].Local), expires: expires}
 	s.forwards.mu.Unlock()
 	time.AfterFunc(time.Duration(body.TTLSeconds)*time.Second, func() { _, _ = s.endForward(id, u.ID) })
-	s.audit(r.Context(), u, &cid, "create", "pods/portforward", ns, true, "", false)
+	s.auditObject(r.Context(), u, &cid, "create", "pods/portforward", ns, name, true, "", false)
 	writeJSON(w, map[string]any{
 		"session_id":    id,
 		"local_address": fmt.Sprintf("127.0.0.1:%d", ports[0].Local),

@@ -10,6 +10,7 @@ type AuditRow = {
   user_email: string
   cluster_name: string
   resource: string
+  name: string
   namespace: string
   allowed: boolean
   deny_reason: string
@@ -57,15 +58,16 @@ export default function AuditPage() {
                     {r.actor && r.actor !== 'user' && <div className="muted mono">{r.actor}</div>}
                   </td>
                   <td>
-                    {r.action} {r.resource}
+                    {r.action}
                     {r.dry_run ? ' (dry-run)' : ''}
                   </td>
-                  <td className="mono">{r.resource}</td>
+                  <td className="mono">{r.name ? `${r.resource}/${r.name}` : r.resource}</td>
                   <td>{r.namespace || '—'}</td>
                   <td>
                     <span className={r.allowed ? 'badge badge--running' : 'badge badge--pending'}>
                       {r.allowed ? 'Allowed' : 'Blocked'}
                     </span>
+                    {r.deny_reason && <div className="muted">{r.deny_reason}</div>}
                   </td>
                 </tr>
               ))}

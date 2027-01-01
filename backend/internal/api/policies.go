@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/kodemillhq/simple-k8s/internal/advice"
 	"github.com/kodemillhq/simple-k8s/internal/auth"
 	"github.com/kodemillhq/simple-k8s/internal/kstore"
 	"github.com/kodemillhq/simple-k8s/internal/models"
@@ -22,11 +23,15 @@ type safetyPolicyDTO struct {
 	AppliesToRoles     []uuid.UUID         `json:"applies_to_roles"`
 	AppliesToRoleNames []string            `json:"applies_to_role_names"`
 	IsActive           bool                `json:"is_active"`
+	Advice             map[string]string   `json:"advice"`
 }
 
 func (s *Server) policyToDTO(it kstore.Item[models.PolicySpec]) safetyPolicyDTO {
 	d := safetyPolicyDTO{ID: it.ID(), Name: it.Name, Description: it.Spec.Description, Rules: it.Spec.Rules,
-		AppliesToRoleNames: nz(it.Spec.AppliesToRoles), AppliesToRoles: []uuid.UUID{}, IsActive: it.Spec.IsActive}
+		AppliesToRoleNames: nz(it.Spec.AppliesToRoles), AppliesToRoles: []uuid.UUID{}, IsActive: it.Spec.IsActive, Advice: it.Spec.Advice}
+	if d.Advice == nil {
+		d.Advice = map[string]string{}
+	}
 	if d.Rules == nil {
 		d.Rules = []models.SafetyRule{}
 	}
@@ -56,6 +61,10 @@ func (s *Server) listSafetyPolicies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, out)
 }
 
+func (s *Server) listAdviceRules(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, advice.Rules)
+}
+
 func (s *Server) getSafetyPolicy(w http.ResponseWriter, r *http.Request) {
 	it, ok := s.st.Policies.ByUID(chi.URLParam(r, "policyID"))
 	if !ok {
@@ -81,7 +90,7 @@ func (s *Server) createSafetyPolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it, err := s.st.Policies.Create(r.Context(), name, models.PolicySpec{Description: body.Description, Rules: body.Rules,
-		AppliesToRoles: s.roleNamesFromIDs(body.AppliesToRoles), IsActive: body.IsActive})
+		AppliesToRoles: s.roleNamesFromIDs(body.AppliesToRoles), IsActive: body.IsActive, Advice: body.Advice})
 	if err != nil {
 		http.Error(w, marshalErr(err), http.StatusBadRequest)
 		return
@@ -106,8 +115,11 @@ func (s *Server) updateSafetyPolicy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, marshalErr(err), http.StatusBadRequest)
 		return
 	}
+	if body.Advice == nil { // a client that does not know about advice must not erase it
+		body.Advice = cur.Spec.Advice
+	}
 	it, err := s.st.Policies.Update(r.Context(), cur.Name, models.PolicySpec{Description: body.Description, Rules: body.Rules,
-		AppliesToRoles: s.roleNamesFromIDs(body.AppliesToRoles), IsActive: body.IsActive})
+		AppliesToRoles: s.roleNamesFromIDs(body.AppliesToRoles), IsActive: body.IsActive, Advice: body.Advice})
 	if err != nil {
 		http.Error(w, marshalErr(err), http.StatusBadRequest)
 		return
@@ -138,6 +150,7 @@ type policyBody struct {
 	Rules          []models.SafetyRule `json:"rules"`
 	AppliesToRoles []uuid.UUID         `json:"applies_to_roles"`
 	IsActive       bool                `json:"is_active"`
+	Advice         map[string]string   `json:"advice"`
 }
 
 func validatePolicyBody(b policyBody) error {
@@ -155,6 +168,11 @@ func validatePolicyBody(b policyBody) error {
 		}
 		if len(rule.Verbs) == 0 || len(rule.Resources) == 0 {
 			return fmt.Errorf("rule %d: verbs and resources required", i)
+		}
+	}
+	for rule, level := range b.Advice {
+		if !advice.ValidRule(rule) || !advice.ValidLevel(level) {
+			return fmt.Errorf("invalid manifest check %q: %q", rule, level)
 		}
 	}
 	return nil
