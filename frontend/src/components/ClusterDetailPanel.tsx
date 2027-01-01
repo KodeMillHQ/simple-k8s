@@ -71,8 +71,8 @@ export default function ClusterDetailPanel({
     let cancelled = false
     Promise.all([
       api<ClusterHealth>(`/api/v1/clusters/${cluster.id}/health`),
-      api<NodeRow[]>(`/api/v1/clusters/${cluster.id}/nodes`),
-      api<string[]>(`/api/v1/clusters/${cluster.id}/namespaces`),
+      api<NodeRow[]>(`/api/v1/clusters/${cluster.id}/nodes`).catch(() => []),
+      api<string[]>(`/api/v1/clusters/${cluster.id}/namespaces`).catch(() => []),
     ])
       .then(([h, n, ns]) => {
         if (cancelled) return
@@ -120,7 +120,9 @@ export default function ClusterDetailPanel({
         {!loading && error && <p className="banner banner--danger">{error}</p>}
         {!loading && health && (
           <p className="banner banner--ok">
-            <strong>Reachable.</strong> {health.ready_nodes}/{health.node_count} nodes ready · {health.version}
+            <strong>Reachable.</strong>{' '}
+            {health.node_count !== undefined && `${health.ready_nodes}/${health.node_count} nodes ready · `}
+            {health.version}
           </p>
         )}
         <dl className="dl-grid">
@@ -131,9 +133,9 @@ export default function ClusterDetailPanel({
           <dt>Version</dt>
           <dd className="mono">{health?.version ?? '—'}</dd>
           <dt>Nodes</dt>
-          <dd>{health ? `${health.ready_nodes} ready / ${health.node_count}` : '—'}</dd>
+          <dd>{health?.node_count !== undefined ? `${health.ready_nodes} ready / ${health.node_count}` : '—'}</dd>
           <dt>Namespaces</dt>
-          <dd>{health ? health.namespace_count : '—'}</dd>
+          <dd>{health?.namespace_count ?? '—'}</dd>
         </dl>
         {nodes.length > 0 && (
           <>

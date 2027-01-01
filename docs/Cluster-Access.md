@@ -67,7 +67,7 @@ A kubeconfig file on the API host (the mounted `KUBECONFIG`) can also provide cl
 
 | Field | Meaning |
 |---|---|
-| Kubernetes user / groups | The identity the API impersonates for people holding the role. |
+| Kubernetes user / groups | The identity the API impersonates for people holding the role. Groups need a username: a mapping with groups only is refused, because Kubernetes cannot impersonate groups alone. |
 | Allowed namespaces | Optional allow-list; actions elsewhere are blocked. Empty = no restriction. |
 | Deny cluster-scoped | Block changes to cluster-scoped objects (nodes, namespaces, CRDs…). |
 
@@ -75,9 +75,11 @@ Create matching `RoleBinding`s in Kubernetes for each identity with **least priv
 
 ### Who acts when nobody is mapped
 
-If a person's roles have **no mapping** on a cluster, the API acts with **its own credentials** for that cluster. What that allows depends on what you granted the service account:
+If a person's roles have **no mapping** on a cluster, or the mapping has **no username**, the API acts with **its own credentials** for that cluster. What that allows depends on what you granted the service account:
 
 - **Default** (`make-kubeconfig.sh` without flags): the service account can only manage Simple K8S's own resources — unmapped users can see and change very little.
 - **With `--cluster-admin`**: unmapped users act as cluster-admin, limited only by their dashboard permissions and safety policies.
+
+Mappings saved by an older version with groups but no username keep working this way. **Who can act** marks them; edit each one and add a username.
 
 For production, prefer mapping every role explicitly and keep the service account narrow.

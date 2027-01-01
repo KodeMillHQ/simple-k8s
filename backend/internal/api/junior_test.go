@@ -227,6 +227,35 @@ func TestImpactAndRevisionsStayInsideTheAllowList(t *testing.T) {
 	}
 }
 
+// Groups alone are not impersonated, so saving them would grant the API's own access.
+func TestMappingWithGroupsNeedsAUsername(t *testing.T) {
+	b := newBench(t)
+	admin := person("ada@example.com", "platform-admin", "clusters:manage")
+	role, ok := b.st.Roles.Get("viewer")
+	if !ok {
+		t.Fatal("no viewer role")
+	}
+	create := func(identity string) (int, map[string]any) {
+		return b.call(b.srv.createClusterBinding, admin, `{"dashboard_role_id":"`+role.UID+`",`+identity+`}`)
+	}
+	for _, bad := range []string{`"k8s_groups":["ops"]`, `"k8s_username":"  ","k8s_groups":["ops"]`} {
+		if code, _ := create(bad); code != http.StatusBadRequest {
+			t.Errorf("create %s: status %d, want 400", bad, code)
+		}
+	}
+	code, res := create(`"k8s_username":" sam ","k8s_groups":[" ops ",""]`)
+	if code != http.StatusOK || res["k8s_username"] != "sam" {
+		t.Fatalf("create with a username: %d %v", code, res)
+	}
+	id := res["id"].(string)
+	if code, _ := b.call(b.srv.updateBinding, admin, `{"k8s_username":"","k8s_groups":["ops"]}`, "bindingID", id); code != http.StatusBadRequest {
+		t.Errorf("update: status %d, want 400", code)
+	}
+	if it, _ := b.st.Bindings.ByUID(id); it.Spec.K8sUsername != "sam" || len(it.Spec.K8sGroups) != 1 || it.Spec.K8sGroups[0] != "ops" {
+		t.Errorf("stored mapping: %+v", it.Spec)
+	}
+}
+
 // Looking is not doing: only refusals are logged, and as a check.
 func TestEvaluateDoesNotLogAChange(t *testing.T) {
 	b := newBench(t, webApp()...)

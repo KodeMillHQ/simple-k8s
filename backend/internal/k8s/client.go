@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -160,12 +161,14 @@ func (m *Manager) ResolveClientset(ctx context.Context, contextName string, imp 
 	return cs, err
 }
 
+// ClusterHealth leaves out the counts the caller may not read: a cluster is
+// healthy for someone limited to one namespace too.
 type ClusterHealth struct {
 	Context    string `json:"context"`
-	NodeCount  int    `json:"node_count"`
-	ReadyNodes int    `json:"ready_nodes"`
+	NodeCount  *int   `json:"node_count,omitempty"`
+	ReadyNodes *int   `json:"ready_nodes,omitempty"`
 	Version    string `json:"version"`
-	Namespaced int    `json:"namespace_count"`
+	Namespaced *int   `json:"namespace_count,omitempty"`
 }
 
 func (m *Manager) Health(ctx context.Context, contextName string, imp Impersonation) (*ClusterHealth, error) {
@@ -177,34 +180,36 @@ func (m *Manager) Health(ctx context.Context, contextName string, imp Impersonat
 }
 
 func healthOf(ctx context.Context, cs kubernetes.Interface, contextName string) (*ClusterHealth, error) {
-	nodes, err := cs.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, fmt.Errorf("list nodes: %w", err)
-	}
-	ready := 0
-	for _, n := range nodes.Items {
-		for _, c := range n.Status.Conditions {
-			if c.Type == corev1.NodeReady && c.Status == corev1.ConditionTrue {
-				ready++
-				break
-			}
-		}
-	}
 	ver, err := cs.Discovery().ServerVersion()
 	if err != nil {
 		return nil, err
 	}
-	ns, err := cs.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
-	if err != nil {
-		return nil, err
+	h := &ClusterHealth{Context: contextName, Version: ver.GitVersion}
+	nodes, err := cs.CoreV1().Nodes().List(ctx, metav1.ListOptions{})
+	switch {
+	case err == nil:
+		count, ready := len(nodes.Items), 0
+		for _, n := range nodes.Items {
+			for _, c := range n.Status.Conditions {
+				if c.Type == corev1.NodeReady && c.Status == corev1.ConditionTrue {
+					ready++
+					break
+				}
+			}
+		}
+		h.NodeCount, h.ReadyNodes = &count, &ready
+	case !apierrors.IsForbidden(err):
+		return nil, fmt.Errorf("list nodes: %w", err)
 	}
-	return &ClusterHealth{
-		Context:    contextName,
-		NodeCount:  len(nodes.Items),
-		ReadyNodes: ready,
-		Version:    ver.GitVersion,
-		Namespaced: len(ns.Items),
-	}, nil
+	ns, err := cs.CoreV1().Namespaces().List(ctx, metav1.ListOptions{})
+	switch {
+	case err == nil:
+		count := len(ns.Items)
+		h.Namespaced = &count
+	case !apierrors.IsForbidden(err):
+		return nil, fmt.Errorf("list namespaces: %w", err)
+	}
+	return h, nil
 }
 
 func DefaultKubeconfigPath(home string) string {

@@ -41,6 +41,8 @@ function payloadFromForm(f: BindingForm) {
   }
 }
 
+const USERNAME_HINT = 'Needed when you enter groups. If both are empty, people act with the dashboard’s own access.'
+
 export default function RoleBindingsPage() {
   const { selectedId, clusters, select } = useClusters()
   const [roles, setRoles] = useState<DashboardRole[]>([])
@@ -167,7 +169,13 @@ export default function RoleBindingsPage() {
             {bindings.map((b) => (
               <tr key={b.id}>
                 <td>{b.dashboard_role_name}</td>
-                <td className="mono">{b.k8s_username || '—'}</td>
+                <td>
+                  {b.k8s_username ? (
+                    <span className="mono">{b.k8s_username}</span>
+                  ) : (
+                    <span className="error">No username: acts with the dashboard’s own access</span>
+                  )}
+                </td>
                 <td>{b.k8s_groups.join(', ')}</td>
                 <td>{b.allowed_namespaces.length ? b.allowed_namespaces.join(', ') : 'any'}</td>
                 <td>{b.deny_cluster_scoped ? 'denied' : 'allowed'}</td>
@@ -209,8 +217,9 @@ export default function RoleBindingsPage() {
               <input
                 value={form.k8s_username}
                 onChange={(e) => setForm({ ...form, k8s_username: e.target.value })}
-                placeholder="Leave empty to use email"
+                required={!!form.k8s_groups.trim()}
               />
+              <span className="muted">{USERNAME_HINT}</span>
             </label>
             <label>
               K8s groups
@@ -255,7 +264,9 @@ export default function RoleBindingsPage() {
               <input
                 value={editForm.k8s_username}
                 onChange={(e) => setEditForm({ ...editForm, k8s_username: e.target.value })}
+                required={!!editForm.k8s_groups.trim()}
               />
+              <span className="muted">{USERNAME_HINT}</span>
             </label>
             <label>
               K8s groups

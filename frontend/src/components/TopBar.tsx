@@ -81,20 +81,20 @@ export default function TopBar() {
           <span className={`dot ${apiOk ? 'dot--ok' : 'dot--bad'}`} aria-hidden />
           {apiOk ? 'Cluster reachable' : 'Cluster unreachable'}
         </span>
-        {health && (
-          <>
-            <span className="health-pill">
-              <span
-                className={`dot ${health.ready_nodes === health.node_count ? 'dot--ok' : 'dot--warn'}`}
-                aria-hidden
-              />
-              {health.ready_nodes}/{health.node_count} nodes ready
-            </span>
-            <span className="health-pill">
-              <span className="dot dot--ok" aria-hidden />
-              {health.namespace_count} namespaces
-            </span>
-          </>
+        {health?.node_count !== undefined && (
+          <span className="health-pill">
+            <span
+              className={`dot ${health.ready_nodes === health.node_count ? 'dot--ok' : 'dot--warn'}`}
+              aria-hidden
+            />
+            {health.ready_nodes}/{health.node_count} nodes ready
+          </span>
+        )}
+        {health?.namespace_count !== undefined && (
+          <span className="health-pill">
+            <span className="dot dot--ok" aria-hidden />
+            {health.namespace_count} namespaces
+          </span>
         )}
         {!selectedId && (
           <Link to="/settings" className="health-pill" style={{ textDecoration: 'none' }}>

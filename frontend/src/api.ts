@@ -44,10 +44,11 @@ export type Cluster = {
 }
 
 export type ClusterHealth = {
-  node_count: number
-  ready_nodes: number
+  // counts are left out when the person may not read them
+  node_count?: number
+  ready_nodes?: number
   version: string
-  namespace_count: number
+  namespace_count?: number
 }
 
 export type Workload = {

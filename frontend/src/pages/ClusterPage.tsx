@@ -106,7 +106,7 @@ export default function ClusterPage() {
         </article>
         <article className="stat-card">
           <span className="label">Nodes ready</span>
-          <div className="value">{health ? `${health.ready_nodes}/${health.node_count}` : '—'}</div>
+          <div className="value">{health?.node_count !== undefined ? `${health.ready_nodes}/${health.node_count}` : '—'}</div>
           <p className="meta">{health?.version ?? 'Select active cluster'}</p>
         </article>
         <article className="stat-card">

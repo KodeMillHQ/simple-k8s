@@ -2,8 +2,10 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -34,6 +36,23 @@ func (s *Server) bindingToDTO(it kstore.Item[models.BindingSpec]) bindingDTO {
 		d.DashboardRoleID = r.ID()
 	}
 	return d
+}
+
+// k8sIdentity cleans up the Kubernetes identity of a mapping. Kubernetes cannot
+// impersonate groups without a user, so such a mapping would silently act with
+// the API's own credentials.
+func k8sIdentity(username string, groups []string) (string, []string, error) {
+	username = strings.TrimSpace(username)
+	clean := []string{}
+	for _, g := range groups {
+		if g = strings.TrimSpace(g); g != "" {
+			clean = append(clean, g)
+		}
+	}
+	if username == "" && len(clean) > 0 {
+		return "", nil, errors.New("Enter a Kubernetes username. Groups without a username are ignored, and people would act with the dashboard's own access.")
+	}
+	return username, clean, nil
 }
 
 func (s *Server) listClusterBindings(w http.ResponseWriter, r *http.Request) {
@@ -71,6 +90,11 @@ func (s *Server) createClusterBinding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
 		return
 	}
+	username, groups, err := k8sIdentity(body.K8sUsername, body.K8sGroups)
+	if err != nil {
+		jsonErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	cl, ok := s.st.Clusters.ByUID(cid.String())
 	role, ok2 := s.st.Roles.ByUID(body.DashboardRoleID.String())
 	if !ok || !ok2 {
@@ -78,7 +102,7 @@ func (s *Server) createClusterBinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	it, err := s.st.Bindings.Create(r.Context(), kstore.BindingName(cl.Name, role.Name), models.BindingSpec{
-		Cluster: cl.Name, Role: role.Name, K8sUsername: body.K8sUsername, K8sGroups: body.K8sGroups,
+		Cluster: cl.Name, Role: role.Name, K8sUsername: username, K8sGroups: groups,
 		AllowedNamespaces: body.AllowedNamespaces, DenyClusterScoped: body.DenyClusterScoped,
 	})
 	if err != nil {
@@ -110,9 +134,14 @@ func (s *Server) updateBinding(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid body"}`, http.StatusBadRequest)
 		return
 	}
+	username, groups, err := k8sIdentity(body.K8sUsername, body.K8sGroups)
+	if err != nil {
+		jsonErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	spec := it.Spec
 	spec.K8sUsername, spec.K8sGroups, spec.AllowedNamespaces, spec.DenyClusterScoped =
-		body.K8sUsername, body.K8sGroups, body.AllowedNamespaces, body.DenyClusterScoped
+		username, groups, body.AllowedNamespaces, body.DenyClusterScoped
 	updated, err := s.st.Bindings.Update(r.Context(), it.Name, spec)
 	if err != nil {
 		http.Error(w, marshalErr(err), http.StatusBadRequest)

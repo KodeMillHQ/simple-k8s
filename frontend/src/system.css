@@ -1693,3 +1693,12 @@ a.attention-row:focus-visible { outline: 2px solid var(--accent); outline-offset
 .check-level { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; margin-top: 10px; }
 .check-level > span { display: flex; flex-direction: column; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Small screens: the top bar keeps the menu and the cluster; the theme is also under Settings → Appearance */
+@media (max-width: 720px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .topbar { gap: 8px; padding: 0 12px; }
+  .topbar-tools { display: none; }
+  .cluster-switcher { flex: 1; }
+  .cluster-select { min-width: 0; max-width: 100%; }
+}
