@@ -88,5 +88,13 @@ umask 077
   echo "current-context: k8s-editor"
 } > "$out"
 
-echo "==> Wrote $out (mode 600). It contains a credential: keep it out of git."
+echo "==> Wrote $out. It contains a credential: keep it out of git."
+
+# The API container runs as an unprivileged user that must be able to read the file.
+# Grant that one user access instead of opening the file to everybody.
+api_uid=65532
+if [ "$(uname -s)" = Linux ] && ! setfacl -m "u:$api_uid:r" "$out" 2>/dev/null; then
+  echo "!!  The API container cannot read it yet (setfacl is missing or not supported here). Run:" >&2
+  echo "      sudo chown $api_uid '$out'" >&2
+fi
 echo "    Point KUBECONFIG_FILE in .env at it."

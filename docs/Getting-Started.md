@@ -29,7 +29,13 @@ Clone the repository to build the images yourself:
 git clone https://github.com/KodeMillHQ/simple-k8s.git && cd simple-k8s
 ```
 
-Or download the *deployment bundle* attached to a [release](Releasing) (`docker-compose.yml`, `.env.example`, `deploy/rbac.yaml`, `deploy/make-kubeconfig.sh`). The bundle has no source code, so Compose pulls the published images instead of building them (see step 4). Keep the `deploy/` folder next to `docker-compose.yml` and make the script executable (`chmod +x deploy/make-kubeconfig.sh`).
+Or download the *deployment bundle* attached to a [release](Releasing) and unpack it:
+
+```bash
+tar -xzf simple-k8s-v1.2.3.tar.gz && cd simple-k8s-v1.2.3
+```
+
+It holds `docker-compose.yml`, `.env.example`, `deploy/rbac.yaml` and `deploy/make-kubeconfig.sh`. There is no source code in it, so Compose pulls the published images instead of building them (see step 4).
 
 ## 2. Give the API access to the home cluster
 
@@ -39,7 +45,7 @@ The API reads a kubeconfig. Do not mount your personal one: its certificate path
 ./deploy/make-kubeconfig.sh
 ```
 
-This applies [`deploy/rbac.yaml`](Cluster-Access#the-rbac-the-api-needs) (a namespace, a service account and only the permissions the API needs) and writes `deploy/k8s-editor.kubeconfig` (mode 600, git-ignored).
+This applies [`deploy/rbac.yaml`](Cluster-Access#the-rbac-the-api-needs) (a namespace, a service account and only the permissions the API needs) and writes `deploy/k8s-editor.kubeconfig` (git-ignored, readable only by you and by the user the API container runs as, uid 65532).
 
 | Situation | Add these flags |
 |---|---|
@@ -74,12 +80,12 @@ Set `PUBLIC_URL` to the address people will type in the browser (default `http:/
 docker compose up -d --build
 ```
 
-**From a release bundle** (pulls the published images; they are private unless the owner made the packages public, so log in with a token that has `read:packages`):
+**From a release bundle** (pulls the published images; if they are private, log in with a token that has `read:packages`):
 
 ```bash
 echo "REGISTRY=ghcr.io/<owner-in-lowercase>" >> .env
 echo "TAG=1.2.3" >> .env                    # the release you downloaded, without the "v"
-docker login ghcr.io
+docker login ghcr.io                  # only if the images are private
 docker compose pull && docker compose up -d
 ```
 
@@ -116,6 +122,7 @@ Turn on **Automated sync** later so new commits deploy without a click. See [Git
 | `required variable … is missing a value` | One of `POSTGRES_PASSWORD`, `JWT_SECRET`, `KUBECONFIG_FILE` is empty in `.env`. |
 | `api` exits about `JWT_SECRET` | Use at least 32 random characters: `openssl rand -hex 32`. |
 | `api` cannot reach the cluster | Re-run the script with `--server` / `--tls-server-name` (step 2); inside a container `127.0.0.1` is the container itself. |
+| `open /kube/config: permission denied` | The API container (uid 65532) cannot read the kubeconfig. Run `setfacl -m u:65532:r deploy/k8s-editor.kubeconfig`, or `sudo chown 65532` on the file. |
 | `already bootstrapped` | An administrator already exists; sign in instead. |
 
 More in [Troubleshooting](Troubleshooting).

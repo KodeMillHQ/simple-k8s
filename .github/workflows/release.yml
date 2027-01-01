@@ -124,5 +124,8 @@ jobs:
         run: |
           flags=(--generate-notes --verify-tag)
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$TAG" "${flags[@]}" --title "Simple K8S $TAG" \
+          # one archive: loose files would lose the deploy/ folder, and GitHub renames .env.example
+          bundle="simple-k8s-$TAG"
+          tar -czf "$bundle.tar.gz" --transform "s|^|$bundle/|" \
             docker-compose.yml .env.example deploy/rbac.yaml deploy/make-kubeconfig.sh LICENSE NOTICE
+          gh release create "$TAG" "${flags[@]}" --title "Simple K8S $TAG" "$bundle.tar.gz"

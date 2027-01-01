@@ -64,7 +64,7 @@ The API reads a kubeconfig. Don't mount your personal one — its certificate pa
 ./deploy/make-kubeconfig.sh                     # uses your current kubectl context
 ```
 
-This applies [`deploy/rbac.yaml`](deploy/rbac.yaml) (namespace `k8s-editor`, a service account, and only the permissions the API needs: its own CRDs, Secrets in its namespace, and impersonation) and writes `deploy/k8s-editor.kubeconfig` (mode 600, git-ignored).
+This applies [`deploy/rbac.yaml`](deploy/rbac.yaml) (namespace `k8s-editor`, a service account, and only the permissions the API needs: its own CRDs, Secrets in its namespace, and impersonation) and writes `deploy/k8s-editor.kubeconfig` (git-ignored, readable only by you and by the user the API container runs as).
 
 | Situation | Flags |
 |---|---|
